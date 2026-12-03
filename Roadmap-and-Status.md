@@ -45,6 +45,7 @@ then docs. Additive work can follow the release.
 | [#67](https://github.com/upwell-rs/rupa/issues/67) | streaming repository methods | the core and every driver are done |
 | [#36](https://github.com/upwell-rs/rupa/issues/36) | compile repository statements once, then only bind | borrowed binding |
 | [#166](https://github.com/upwell-rs/rupa/issues/166) | `Executor::run` | behind the one `query.execute` entry point |
+| [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
 | [#25](https://github.com/upwell-rs/rupa/issues/25) | dynamic optional filters and pagination | `Paged<T>` totals from `COUNT(*) OVER ()` |
 | [#22](https://github.com/upwell-rs/rupa/issues/22) | aggregates, `GROUP BY`, `HAVING` | fixed result types, explicit casts |
 | [#23](https://github.com/upwell-rs/rupa/issues/23) | subqueries (`IN`, `EXISTS`, scalar) | |
