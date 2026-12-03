@@ -1,0 +1,107 @@
+# Error Handling
+
+RUPA's errors are typed all the way down. A driver error is classified once,
+by the driver, into a portable `ErrorKind`. Your code then decides what to do
+without matching on SQLSTATEs, MySQL error numbers or SQLite result codes.
+
+## `rupa::DatabaseError`
+
+Repository methods and query execution return `rupa::DatabaseError`, or any
+error type with `From<rupa::DatabaseError>`:
+
+```rust
+#[derive(Debug, thiserror::Error)]
+enum SignupError {
+    #[error("that email is taken")]
+    Taken,
+    #[error(transparent)]
+    Database(#[from] rupa::DatabaseError),
+}
+```
+
+## Classify with `kind()`
+
+```rust
+use rupa::{ConstraintKind, ErrorKind};
+
+match accounts.create(&new_account).await {
+    Err(e) if e.kind() == ErrorKind::Constraint(ConstraintKind::Unique) => Err(SignupError::Taken),
+    Err(e) if e.is_retryable() => retry().await,
+    other => Ok(other?),
+}
+```
+
+The kinds form a small tree:
+
+| kind | causes | what it means |
+|---|---|---|
+| `NotFound` | | `.one()` matched no row |
+| `TooManyRows` | | `.one()` / `Option<T>` matched more than one |
+| `Constraint(_)` | `Unique`, `ForeignKey`, `NotNull`, `Check`, `Exclusion`, `Any` | the write breaks an integrity rule. Retrying fails the same way. |
+| `Conflict(_)` | `Deadlock`, `Serialization`, `Any` | lost to a concurrent transaction. `is_retryable()` is true. |
+| `Connection(_)` | `Refused`, `Closed`, `TooManyConnections`, `Auth`, `Tls`, … | the connection could not be opened, was lost, or couldn't be checked out |
+| `Timeout(_)` | `Statement`, `Lock`, `Transaction`, `IdleInTransaction`, `IdleSession`, `Connect`, … | a wait ran out |
+| `Cancelled` | | cancelled on request (`pg_cancel_backend`, `KILL QUERY`, `sqlite3_interrupt`) |
+| `Other` | | anything else |
+
+Each group ends in `Any`, for a cause the backend didn't report. Match the
+group (`ErrorKind::Constraint(_)`) unless you need the exact cause. All these
+enums are `#[non_exhaustive]`, so new kinds can be added without breaking
+your `match`. Always include a wildcard arm.
+
+## What the database named
+
+```rust
+if let Some(name) = e.constraint() { /* "users_email_key" */ }
+e.table();
+e.column();
+```
+
+These are borrowed from the driver's error. For anything finer, the driver's
+own error stays reachable with `e.downcast_ref::<PgError>()`.
+
+## Row and decoding errors
+
+A column that can't be read is a structured `RowError`, not a string:
+
+- `Mismatch`: the database type isn't the expected type
+- `OutOfRange`: the value doesn't fit (an `i64` into an `i32`)
+- `Invalid`: the value failed to parse, with the parser's error as `source()`
+- `Read`: the driver library failed
+- `NotEnabled`: the type is behind a cargo feature you didn't enable
+
+Each one names the column index, the type it was read as, and the database's
+type. **It never includes the value.** Error messages are often logged, and
+the value might be a password hash or personal data.
+
+Errors in a [stream](Queries#streaming) keep the driver's typed error too:
+a division by zero on row three of a PostgreSQL stream is a `PgError::Db`
+with its SQLSTATE, the same error the buffered path returns.
+
+## Refusals before IO
+
+Many mistakes are caught before anything is sent. They show up as typed
+errors on the query:
+
+| error | example |
+|---|---|
+| `ResultError::Key` | a key longer than its `VarChar<N>` id. It is refused, never truncated into another key. |
+| `SourceError::ForeignColumn` | a column of another table in a single-table query |
+| `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
+| `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
+| `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
+| `TxError::Busy` | a statement on a connection that has an open stream |
+| `TxError::AlreadyOpen` | a second top-level transaction on one connection |
+| `TxError::Poisoned` | a connection whose transaction state became unknown (a cancelled `COMMIT`) |
+| `TxError::LockTimeoutTooLong` | an advisory-lock timeout above PostgreSQL's limit |
+
+## Why typed errors
+
+- **Portable handling.** "Unique violation" is one value on every backend.
+  You don't keep a table of SQLSTATEs per database.
+- **No information is thrown away.** Errors keep their `source()` chain and
+  the driver's original error. RUPA never turns a typed error into a string
+  variant.
+- **Retry decisions are explicit.** `is_retryable()` is true only for
+  conflicts, where running the transaction again may succeed. A constraint
+  violation will fail again, so it isn't retryable.
