@@ -133,6 +133,38 @@ written against a repository trait shouldn't care which one it's running on.
 
 ---
 
+## Zero-cost, measured against hand-written code
+
+**Decision.** On the default path (a concrete repository or executor on a
+typed connection or pool, sync or async), RUPA aims to do **the same work as
+hand-written driver code for the same statement, and no more**. We get as
+close as we possibly can **without sacrificing API usability or actual
+performance**. Hand-written baselines sit next to the RUPA cases in the
+benchmarks (#201), so the distance is a number, not a claim.
+
+**Why.** An ORM is on the hot path of every request, and "zero-cost
+abstraction" only means something if it's checked against the code you'd
+otherwise write. Two limits keep it honest:
+
+- **Usability comes first.** Optimisations go behind the API, into macros,
+  statics and drivers. They never force type-level gymnastics, unreadable
+  errors or slow compiles on users.
+- **Allocations are a proxy.** A path can allocate nothing and still be slow.
+  Hot-path changes also have to get the algorithm right: O(1) lookups,
+  shared state built for contention, no hidden round trips, SQL that keeps
+  indexes usable, and batched relation loading instead of N+1 queries.
+
+This is also why RUPA doesn't build SQL in the type system the way Diesel's
+query types do. Once statements are compiled once per method (#36), the
+steady state is the same: no lookup per call. Building SQL at compile time
+would save only the first render, at the cost of a second renderer, a type
+per column and exactly the usability above. Types are used for correctness
+instead (#94). The full principles are in
+[`docs/design/performance.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/design/performance.md)
+and on the [Performance](Performance#the-goal) page.
+
+---
+
 ## Static dispatch by default, dynamic by opt-in
 
 **Decision.** Repositories are generic over their connection and

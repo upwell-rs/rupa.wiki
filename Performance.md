@@ -14,6 +14,38 @@
 - **Allocation counts are pinned in CI.** A change that adds an allocation to
   a hot path fails the build.
 
+## The goal
+
+**On the default path, RUPA does no more work than hand-written driver code
+for the same statement.** The default path is a concrete repository or
+executor on a typed connection or pool. For a SQLite lookup the hand-written
+reference is: prepare (cached), bind, and decode straight from the row into
+the struct. We get as close to that as we can, without sacrificing:
+
+- **API usability.** Speed is gained behind the API (macros, statics,
+  drivers), never by making users write worse code or read worse errors.
+- **Actual performance.** Time, throughput under contention, round trips and
+  the plan the database picks. Allocation counts are pinned in CI because
+  they're exact, but they're a proxy: a path can allocate nothing and still
+  be slow because of a scan, lock contention, an extra round trip or SQL
+  that defeats an index.
+
+Where we stand today, for a repository `by_id` on SQLite: **13 allocations
+against about 2** for hand-written rusqlite. The gaps are tracked:
+
+| gap | removed by |
+|---|---|
+| the statement is rebuilt on every call | #36: one static statement per method |
+| the SQL is found through the shape cache | #36: a per-dialect slot; a bitmask table for optional filters (#25) |
+| text parameters are copied | #36: borrowed binding |
+| rows are buffered before decoding | #166: run and decode in one executor call |
+| one boxed future per async call | #166 and #174 |
+
+#201 adds the hand-written baselines to `rupa-bench` and, once these land,
+makes CI fail when the typed SQLite path allocates more than the baseline.
+The rules for hot-path changes are in
+[`docs/design/performance.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/design/performance.md).
+
 ## What to expect, per layer
 
 Medians from `rupa-bench`, `--quick`, release builds. The numbers come from
@@ -102,7 +134,10 @@ native server on Linux.
   This is planned for 0.1.
 - **#174: an allocation-free `RepoFuture`.**
 - **#166: `Executor::run`**, to remove the boxed future from
-  `query.execute` on async engines.
+  `query.execute` on async engines, and to decode rows in place instead of
+  buffering them first.
+- **#201: hand-written baselines** in the benchmarks, so the distance to
+  zero-cost is measured.
 - **#127: broader measurement:** instruction counts, memory footprint,
   leaks.
 - **Pipelining and batching** of many statements in one round trip is not
