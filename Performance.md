@@ -111,7 +111,15 @@ render, bind, decode); the counts are pinned exactly in `tests/allocs.rs`.
 
 `.all()` buffers. `.streamed()` / `.batches(n)` read lazily: server-side
 cursors on PostgreSQL, statement stepping on SQLite, row-by-row reads on
-MySQL. Memory stays bounded, whatever the size of the result.
+MySQL. Memory stays bounded, whatever the size of the result. A stream on a
+pool holds one checked-out connection for its lifetime.
+
+### Totals without a second query
+
+`Paged<T>` reads the total from `COUNT(*) OVER ()` in the page's own
+statement, so a "page 3 of 12" screen costs one round trip, not two. The
+second `COUNT(*)` only runs for a page past the end, which has no row to
+carry the total.
 
 ## Choosing a driver for speed
 

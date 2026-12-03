@@ -58,10 +58,15 @@ The macro doesn't hide anything that matters. You decide:
 |---|---|
 | `filter = <expr>` | a `WHERE` clause. Fields are written by name, `$param` binds a method parameter, `prefs.theme` is a JSON path. `&&`, `\|\|`, `!`, `==`, `!=`, `<`, `<=`, `>`, `>=` and DSL calls such as `rupa::dsl::ilike(email, $p)` are allowed. |
 | `order_by = a, b desc` | ordering |
-| `limit = n`, `offset = n` | paging (literals or `$param`) |
+| `filter = $filter` | a `#[derive(Filter)]` parameter as a whole condition, ANDed with the rest; see [Queries → Filters](Queries#filters) |
+| `limit = n`, `offset = n`, `page = $p` | paging (literals or `$param`; `page` takes a `Page`) |
+| `after = $cursor` | a keyset page after a `Cursor`, with `limit` and a `CursorPage<T>` result |
+| `having = <expr>` | a condition over groups. A bare name is a field of the `Aggregate` result struct; a call such as `count(Book::id)` is an aggregate. |
+| `count` | the number of matching rows, as an `i64` |
+| `batches = $n` / `batches = n` | the batch size of a streamed method with `Vec<T>` items |
 | `entity = T` | the entity, when the result type doesn't name it (`bool`, `u64`, joins) |
 | `inner_join = T`, `left_join = T` | joins over declared relations, or `on <expr>` / `via T::relation` |
-| `get` | by-id lookup. Needs `Gettable`. |
+| `get` | by-id lookup. Needs the `get` [capability](Entities-and-Tables#entity-capabilities). |
 | `insert` | insert one (`&T`) or many (`&[T]`) rows |
 | `update` | update by id, from a full row or a keyed patch |
 | `delete` | delete by id |
@@ -78,7 +83,59 @@ The **return type picks the terminal**:
 | `T` | exactly one row |
 | `bool` | `EXISTS` for a read; "any row written" for a write |
 | `u64` | affected rows |
+| `i64` | a count (`count`) |
 | `Upserted` | `Inserted`, `Updated` or `Skipped` for one upserted row |
+| `Paged<T>` | one page and the total over every page |
+| `CursorPage<T>` | a keyset page and the cursor of the next one |
+| a `#[derive(Aggregate)]` struct (in `Vec`, `Option` or alone) | grouped rows; the query becomes an aggregate query |
+| `impl Iterator<Item = Result<T, E>>` / `impl Stream<..>` | a lazy stream of rows, `Vec<T>` batches or `Batch<N, T>`s; see [Streaming methods](#streaming-methods) |
+
+## Streaming methods
+
+A method that returns a stream reads its rows as the caller goes, instead of
+buffering them in a `Vec`:
+
+```rust
+#[repository]
+pub trait Events: Send + Sync {
+    #[query(order_by = id)]
+    fn all(&self) -> impl Stream<Item = Result<Event, DatabaseError>>;
+
+    #[query(order_by = id, batches = $size)]
+    fn in_batches(&self, size: NonZeroUsize) -> impl Stream<Item = Result<Vec<Event>, DatabaseError>>;
+
+    #[query(filter = kind == $kind, order_by = id)]
+    async fn of_kind(&self, kind: &str)
+        -> Result<impl Stream<Item = Result<Event, DatabaseError>>, DatabaseError>;
+}
+
+let mut events = EventsRepo::new(&pool).all();
+while let Some(event) = events.next().await { handle(event?); }
+
+let mut rows = repo.of_kind("signup").await?;    // the statement has run
+```
+
+- **Two forms.** A plain `fn` returns the stream at once, and every error,
+  including one from opening the result, arrives as a stream item. An
+  `async fn` returning `Result<impl Stream, E>` opens the result when you
+  `.await` it. Statement errors, a failed pool checkout and `Busy` come back
+  from the `.await`, so the stream only yields rows and decoding errors. A
+  sync repository uses `impl Iterator` the same way.
+- **Every connection streams.** A pool checks a connection out for the
+  stream's lifetime; a connection or transaction lends its own. The erased
+  `Database` and `Database::single` stream too.
+- **Through the trait,** a streamed method returns a boxed `RepoStream`
+  (or `RepoIter`) so the trait stays dyn-compatible. `{Trait}Repo<C>`'s own
+  method of the same name returns the unboxed stream.
+- **One limit is real.** An async repository over a *sync* connection can't
+  stream through `dyn`, because rusqlite's cursors can't move between
+  threads. It fails with `TxError::CannotStream`. The unboxed method, or a
+  sync repository, streams fine.
+
+`async fn` peeks at the first row to open the result. sqlx and rusqlite
+have no way to send a statement without reading from it, so this one-row
+read is how the `.await` can report "the query failed" separately from
+"row 500 failed".
 
 ## Dependency injection: `Arc<dyn Trait>`
 
@@ -124,7 +181,9 @@ transaction rolls it back.
 ## Mocks and hand-written implementations
 
 Put `#[repository]` on an `impl` block to write `async fn` and have it
-rewritten to the trait's `RepoFuture` signature:
+rewritten to the trait's `RepoFuture` signature. A streamed method may
+return any iterator or stream (a mock's `Vec`, say), and it is boxed into
+`RepoIter` or `RepoStream`:
 
 ```rust
 #[repository]

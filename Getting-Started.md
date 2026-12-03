@@ -23,8 +23,8 @@ types. Nothing else is compiled until you ask for it.
 ```rust
 use rupa::prelude::*;
 
-#[derive(Debug, Clone, PartialEq, Entity, Gettable, Insertable, Updatable, Deletable)]
-#[entity(table = "tasks")]
+#[derive(Debug, Clone, PartialEq, Entity, Insertable, Updatable)]
+#[entity(table = "tasks", get, insert, delete)]
 pub struct Task {
     #[id(generated)]
     pub id: i64,
@@ -35,22 +35,19 @@ pub struct Task {
 
 - `#[derive(Entity)]` maps the struct to a table and decodes rows. On its
   own it gives you **reads only**.
-- `Gettable`, `Insertable`, `Updatable` and `Deletable` each add one
-  capability. Leave one out and that operation does not compile for this
-  entity.
-- `#[entity(table = "tasks")]` is required. RUPA never derives a table name
+- `get`, `insert` and `delete` in `#[entity(..)]` are the table's
+  **capabilities**: fetching by id, inserting and deleting. Leave one out and
+  that operation does not compile for this entity.
+- `Insertable` and `Updatable` make `Task` itself a write shape, so whole
+  tasks can be inserted and written back by id. Step 3 declares narrower
+  shapes.
+- `table = "tasks"` is required. RUPA never derives a table name
   from the struct name.
 - `#[id(generated)]` marks a key the database assigns, so inserts leave it
   out.
 
 The derive also emits a typed column handle per field: `Task::ID`,
 `Task::TITLE`, `Task::DONE`. You use them to build queries.
-
-> **Changing before 0.1:** #30 replaces the `Gettable` and `Deletable` derives
-> with table permissions on the entity attribute
-> (`#[entity(get, insert, update_columns, delete)]`). `Insertable` and
-> `Updatable` stay as derives for separate write shapes. This page will be
-> updated when it lands.
 
 ## 3. Declare write shapes
 

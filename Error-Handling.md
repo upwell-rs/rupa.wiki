@@ -86,11 +86,14 @@ errors on the query:
 | error | example |
 |---|---|
 | `ResultError::Key` | a key longer than its `VarChar<N>` id. It is refused, never truncated into another key. |
-| `SourceError::ForeignColumn` | a column of another table in a single-table query |
+| `SourceError::ForeignColumn` | a column of another table in a single-table query, through `.unscoped()` (without it, the query doesn't compile) |
+| `SourceError::MisplacedAggregate` | an aggregate in `WHERE`, `ON` or `GROUP BY` built from dynamic expressions |
+| `ResultError::Cursor` | a keyset cursor from another query, or one that was altered or truncated |
 | `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
 | `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
 | `TxError::Busy` | a statement on a connection that has an open stream |
+| `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |
 | `TxError::AlreadyOpen` | a second top-level transaction on one connection |
 | `TxError::Poisoned` | a connection whose transaction state became unknown (a cancelled `COMMIT`) |
 | `TxError::LockTimeoutTooLong` | an advisory-lock timeout above PostgreSQL's limit |

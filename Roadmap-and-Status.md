@@ -24,11 +24,13 @@ then docs. Additive work can follow the release.
 
 | area | what |
 |---|---|
-| Entities | `Entity` and write-capability derives, separate write shapes, composite keys (up to 4), borrowed keys, `table!` snapshots, foreign keys and declared relations, bounded and fixed-length types, exact decimals, JSON columns |
-| Queries | typed builders, expressions and DSL functions, JSON paths, joins (up to 10 sources) and `Joined` structs, atomic upserts, raw SQL, cross-table column refusal |
-| Repositories | `#[repository]`: one dyn-compatible mode, `RepoFuture`, unboxed inherent methods, `open_tx` / `tx`, mocks via `#[repository] impl` |
+| Entities | `Entity` with opt-in capabilities (`#[entity(get, insert, update_columns, delete)]`), separate write shapes, composite keys (up to 4), borrowed keys, `table!` snapshots, foreign keys and declared relations, bounded and fixed-length types, exact decimals, JSON columns |
+| Queries | typed builders, expressions scoped to their table at compile time (`Expr<T, S>`), DSL functions, JSON paths, joins (up to 10 sources) and `Joined` structs, atomic upserts, raw SQL, cross-table column refusal |
+| Filters and pages | `#[derive(Filter)]` with optional and required criteria, offset pages, `Paged<T>` totals from `COUNT(*) OVER ()`, keyset cursors |
+| Aggregates | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, `#[derive(Aggregate)]` |
+| Repositories | `#[repository]`: one dyn-compatible mode, `RepoFuture`, unboxed inherent methods, `open_tx` / `tx`, streaming methods (`fn` and `async fn`), mocks via `#[repository] impl` |
 | Execution | one `Connection` abstraction; sync and async mode modules; one `query.execute` entry point, including streamed queries |
-| Streaming | lazy streams and batches on every driver; PostgreSQL `DECLARE`/`FETCH` cursors; `Busy` instead of deadlocks |
+| Streaming | lazy streams and batches on every driver and pool; PostgreSQL `DECLARE`/`FETCH` cursors; `Busy` instead of deadlocks |
 | Transactions | savepoints, isolation, access modes (`BEGIN IMMEDIATE` on SQLite), cancellation poisoning, advisory locks, native PostgreSQL RLS |
 | Errors | `rupa::DatabaseError` with a portable `ErrorKind` tree; typed row and stream errors |
 | Drivers | tokio-postgres, postgres, rusqlite, mysql, sqlx (PostgreSQL, MySQL, SQLite), memory; pools; TLS; configuration-driven selection |
@@ -40,16 +42,14 @@ then docs. Additive work can follow the release.
 
 | issue | what | notes |
 |---|---|---|
-| [#94](https://github.com/upwell-rs/rupa/issues/94) | compile-time source typing, `Expr<T, S>` | the run-time guard is already in |
-| [#30](https://github.com/upwell-rs/rupa/issues/30) | table permissions vs write shapes | `#[entity(get, insert, update_columns, delete)]`; `Gettable` / `Deletable` derives removed |
-| [#67](https://github.com/upwell-rs/rupa/issues/67) | streaming repository methods | the core and every driver are done |
 | [#36](https://github.com/upwell-rs/rupa/issues/36) | compile repository statements once, then only bind | borrowed binding |
 | [#166](https://github.com/upwell-rs/rupa/issues/166) | `Executor::run` | behind the one `query.execute` entry point |
 | [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
-| [#25](https://github.com/upwell-rs/rupa/issues/25) | dynamic optional filters and pagination | `Paged<T>` totals from `COUNT(*) OVER ()` |
-| [#22](https://github.com/upwell-rs/rupa/issues/22) | aggregates, `GROUP BY`, `HAVING` | fixed result types, explicit casts |
 | [#23](https://github.com/upwell-rs/rupa/issues/23) | subqueries (`IN`, `EXISTS`, scalar) | |
 | [#24](https://github.com/upwell-rs/rupa/issues/24) | one-to-many relation loading | after the query DSL work |
+| [#204](https://github.com/upwell-rs/rupa/issues/204) | the last stringified errors become typed sources | breaking, so before 0.1 |
+| [#207](https://github.com/upwell-rs/rupa/issues/207) | `on_unimplemented` diagnostics on every public trait | |
+| [#205](https://github.com/upwell-rs/rupa/issues/205) | the execution model in one design document | |
 | [#28](https://github.com/upwell-rs/rupa/issues/28) | docs: write-method example, in-memory testing, comparison | this wiki is part of it |
 
 ## After 0.1
@@ -69,3 +69,4 @@ Additive work that doesn't change existing APIs:
 - memory-driver foreign keys matching the SQL engines (#86)
 - write shapes with lifetime parameters (#87)
 - named filter functions and better diagnostics in the query DSL (#27)
+- opt-in HMAC-signed keyset cursors (#206)

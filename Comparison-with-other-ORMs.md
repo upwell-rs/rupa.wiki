@@ -24,9 +24,10 @@ Facts about other projects come from their documentation and release notes
 | Compile-time checking | typed column handles; capability and key checks; no database needed to build | full query typing against `schema.rs`; no database needed after generation | partial (typed column constants in 2.0); much is checked at run time | typed generated methods | SQL checked against a live database or cached metadata |
 | Data-access layer | `#[repository]` traits: declared methods, dyn-compatible, mockable | hand-written functions | entity methods; hand-written services | generated methods on models | hand-written functions |
 | Relations | declared FKs, typed joins, `Joined` structs; one-to-many loading planned (#24) | `belongs_to`, `belonging_to` + `grouped_by` | `HasOne`/`HasMany`/`BelongsTo`, loaders, nested active models | `has_many`/`belongs_to`, `.include()` eager loading | manual |
-| Aggregates / subqueries | planned for 0.1 (#22, #23) | yes | yes | — | it's SQL |
+| Aggregates / subqueries | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, `#[derive(Aggregate)]`; subqueries planned for 0.1 (#23) | yes | yes | — | it's SQL |
+| Dynamic filters / pagination | `#[derive(Filter)]`; offset pages, `Paged<T>` with a window-function total, keyset cursors | `into_boxed()` for dynamic filters; paging by hand | `Condition` with `add_option`; `paginate` with counts, `cursor_by` | — | it's SQL |
 | Upserts | atomic; refuses ambiguous MySQL targets; typed outcome | `on_conflict` | `on_conflict` | not documented | it's SQL |
-| Streaming | lazy streams and batches; PostgreSQL server-side cursors | `load_iter` (sync), `load_stream` (diesel-async) | `.stream()` | not documented | `fetch()` streams |
+| Streaming | lazy streams and batches, from pools too; streaming repository methods; PostgreSQL server-side cursors | `load_iter` (sync), `load_stream` (diesel-async) | `.stream()` | not documented | `fetch()` streams |
 | Testing without a server | in-memory SQLite, `MemoryDb`, render-only tests, `#[repository]` mocks | SQLite, test transactions | `MockDatabase` (scripted results) | SQLite | SQLite, `#[sqlx::test]` |
 | Migrations | SQL / planned Rust / scripted Rust; checksums; per-engine locks; revert, adopt, recover; embeddable CLI with stable exit codes | `diesel_migrations`; Rust migrations new in 2.4 | `sea-orm-migration` + CLI; schema sync from entities | migration core since 0.7; embedded migrations since 0.10 | `sqlx migrate` + `migrate!` |
 | Row-level security | native PostgreSQL RLS transactions | manual | role-based access control (2.0), application-level | — | manual |
@@ -180,8 +181,8 @@ Be honest with yourself about these before choosing.
 - **Diesel** checks queries against the database schema at compile time. A
   renamed column breaks the build; in RUPA it fails in tests. It's the most
   mature option, with the largest ecosystem and years of production use. Its
-  query DSL already covers aggregates, subqueries and complex expressions
-  that RUPA is still adding (#22, #23). It now has views, Rust migrations
+  query DSL already covers subqueries and other expressions that RUPA is
+  still adding (#23). It now has views, Rust migrations
   and a MariaDB backend (2.4).
 - **SeaORM** has the deepest relation support (loaders, nested active
   models, saving object graphs), code generation from an existing database,

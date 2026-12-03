@@ -59,14 +59,23 @@ sound: values never influence the SQL text, so the text can be shared.
 
 ## Opt-in capabilities
 
-**Decision.** `#[derive(Entity)]` gives reads only. Inserting, updating,
-deleting and looking up by id are separate opt-ins. (#30 moves the table
-permissions onto the entity attribute before 0.1.)
+**Decision.** `#[derive(Entity)]` gives reads only. Looking up by id,
+inserting, updating columns and deleting are the entity's
+**capabilities**, opted into on the attribute:
+`#[entity(table = "..", get, insert, delete)]`. Write shapes
+(`#[derive(Insertable)]`, `#[derive(Updatable)]`) are the same idea from the
+value's side: what a separate input struct or patch can do for an entity.
 
 **Why.** An audit-log table shouldn't have a `delete`. A view shouldn't have
-an `insert`. When the capability isn't derived, the mistake doesn't
+an `insert`. When the capability isn't declared, the mistake doesn't
 compile. Separate write shapes (`#[insertable(entity = User)] struct NewUser`)
-keep "what I read" and "what I write" apart, and the derive checks they agree.
+keep "what I read" and "what I write" apart, and the derive checks they
+agree.
+
+**Why "capability" and not "permission".** A permission suggests an
+authorization system, with users and roles. These options say what the table
+supports, for every caller. Authorization stays where it belongs, in the
+database (roles, [row-level security](Connections-and-Transactions#row-level-security-postgresql)).
 
 ---
 
@@ -94,6 +103,31 @@ Examples of refusing instead of guessing:
 **Why.** An ORM that "mostly works" across databases moves bugs from
 development to production, where the database differs. A refusal at
 development time is cheap. A silently different answer is not.
+
+---
+
+## No artificial bounds
+
+**Decision.** RUPA refuses an input, a type or a combination only when it is
+unsound or ambiguous. When there is an obvious meaning, it is supported.
+
+Two examples shaped the rule:
+
+- **Pools stream.** A stream needs one connection for its whole life. That
+  is no reason to refuse pools: the stream checks one out and holds it.
+  Running out of connections because of many open streams is ordinary pool
+  behaviour, not a hazard to design around.
+- **Filters take plain fields.** `#[derive(Filter)]` started out as
+  "optional criteria", and refused fields that weren't `Option`. But a
+  plain field has an obvious meaning: a criterion every search has.
+
+**Why.** Every refusal is friction the user has to work around, usually by
+writing the same thing by hand, with less checking. A "can't" in an old
+issue is often a scoping note from when the work was split, not a technical
+limit, so it gets checked before anything is designed around it. What stays
+refused has a reason that can be written down: a cursor over keys that
+aren't unique would repeat or skip rows, and `page` together with `limit`
+is ambiguous.
 
 ---
 

@@ -8,8 +8,8 @@ same answer on PostgreSQL, MySQL and SQLite.
 ```rust
 use rupa::prelude::*;
 
-#[derive(Entity, Gettable, Insertable, Updatable, Deletable)]
-#[entity(table = "users", schema = "app")]
+#[derive(Entity, Insertable, Updatable)]
+#[entity(table = "users", schema = "app", get, insert, delete)]
 struct User {
     #[id(generated)] id: i64,
     email: String,
@@ -37,7 +37,8 @@ let ada = users.by_email("ada@example.com").await?;
 3. **Values are always bound parameters.** That holds inside your own DSL
    functions and JSON paths too. No value is ever spliced into SQL text.
 4. **Nothing is generated that you didn't opt into.** An entity has no
-   insert, update or delete surface until you derive it.
+   read-by-id, insert, update or delete surface until its `#[entity(..)]`
+   names the capability.
 5. **A query means the same thing on every backend.** Where engines differ,
    RUPA writes SQL that reproduces PostgreSQL's semantics, or refuses the
    query with a typed error. A shared conformance suite checks every backend.

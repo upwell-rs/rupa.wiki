@@ -60,7 +60,8 @@ Applications that pick their database from configuration enable the
 let db: rupa::Database = rupa::connect(&config.database).await?;
 ```
 
-`Database` is a cheaply cloneable, type-erased pool. It costs one box and one
+`Database` is a cheaply cloneable, type-erased pool. Everything a typed pool
+does works through it, streaming included. It costs one box and one
 virtual call per statement, about 0.25–0.6 µs (see
 [Performance](Performance)). Sync drivers are served through `Blocking`. The
 static path is the default; the erased path is opt-in.
@@ -155,8 +156,16 @@ feature that silently doesn't apply is worse than none.
 
 ## Streams occupy a connection
 
-A [streamed query](Queries#streaming) holds its connection until it is
-dropped. While it is open, other statements on that connection fail at once
-with `TxError::Busy`. Failing fast avoids deadlocks (a statement waiting for
-a stream that its own task holds). Pools don't stream; open a transaction to
-get a connection for the stream's lifetime.
+A [streamed query](Queries#streaming) holds a connection until it is
+dropped:
+
+- **On a connection or transaction**, it borrows that connection. While it
+  is open, other statements on the same connection fail at once with
+  `TxError::Busy`. Failing fast avoids a deadlock: a statement waiting for a
+  stream that its own task holds.
+- **On a pool**, it checks a connection out on its first read and returns it
+  when dropped. It is never `Busy`, because the pool's other statements use
+  other connections. Open streams count against the pool's size like any
+  other checkout, so many long-lived streams can exhaust it.
+- **On `Database`**, it streams through the pool or connection it erases,
+  `Database::single(..)` included.

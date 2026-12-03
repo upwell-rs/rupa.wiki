@@ -83,26 +83,42 @@ migration DDL, the Rust-side check and the database's check all agree. An
 oversized key passed to `get` is refused before anything is sent, instead of
 being truncated into a different key.
 
-## Write capabilities
+## Entity capabilities
 
-Writing is opt-in per entity and per operation:
+An entity can be read with `select` and nothing more until it opts in.
+Which statements its table supports are the entity's **capabilities**,
+declared as options on `#[entity(..)]`:
 
-| derive | allows |
-|---|---|
-| `Gettable` | `get::<E>(&id)` and `#[query(get)]` |
-| `Insertable` | `insert::<E>().value(&e)`. Generated columns are skipped. |
-| `Updatable` | `update::<E>().one(&e)`, a full update by id |
-| `Deletable` | `delete::<E>().by_id(&id)` and `.one(&e)` |
+```rust
+#[derive(Entity)]
+#[entity(table = "users", schema = "app", get, insert, delete)]
+struct User { /* .. */ }
+```
 
-> **Changing before 0.1 (#30):** permissions move onto the entity as
-> `#[entity(get, insert, update_columns, delete)]`, and the `Gettable` and
-> `Deletable` derives go away. `Insertable` and `Updatable` remain the way to
-> declare separate write shapes (below).
+| option | trait | allows |
+|---|---|---|
+| `get` | `CanGet` | `get::<E>(&id)` and `#[query(get)]` |
+| `insert` | `CanInsert` | `insert::<E>()` through any insert shape, upserts, `#[query(insert)]` and `#[query(upsert)]` |
+| `update_columns` | `CanUpdateColumns` | `update::<E>().set(..)` / `.set_expr(..)`, an upsert's `do_update` / `do_update_set` |
+| `delete` | `CanDelete` | `delete::<E>()` by id, by entity value or by filter; `#[query(delete)]` |
 
-### Separate write shapes
+A missing capability is a compile error that names the option to add
+("`AuditEntry` has no `delete` capability"). An audit log without `delete`,
+a view without `insert`, or an append-only table filled by triggers can't
+be written by mistake.
 
-The struct you read is rarely the struct you write. Declare inputs
-separately and point them at the entity:
+These are capabilities, not permissions: there is no authorization system.
+They say what the table supports, for every caller. Who may do what is the
+database's business (roles, [row-level security](Connections-and-Transactions#row-level-security-postgresql)).
+
+### Write shapes
+
+The struct you read is rarely the struct you write. A **write shape** is the
+capability a separate value brings for an entity: `Insertable<E>` says "I
+am an insert into `E`", `Updatable<E>` says "I am a patch of `E`". Both live
+in `rupa::capability` next to the entity capabilities, because they are the
+same idea seen from the value's side. Declare inputs separately and point
+them at the entity:
 
 ```rust
 #[derive(Insertable)]
@@ -126,6 +142,19 @@ Patch fields are `Option<_>`, and `None` means "leave unchanged". A patch
 with an `#[id]` field targets that one row. A patch without one applies to a
 filter: `update::<User>().apply(&p).filter(..)`.
 
+How the two kinds combine:
+
+- **Inserting needs both** the `insert` capability and an insert shape. The
+  table must accept inserts, and the value must set its required columns.
+- **Updating through a shape needs only the shape.** Declaring
+  `RenameUser` is the opt-in to the columns it writes, and that includes a
+  whole-row `Updatable` derived on the entity itself.
+- **Setting columns without a shape** (`update::<User>().set(..)`, an
+  upsert's `do_update`) needs `update_columns`.
+
+Deriving `Insertable` or `Updatable` on the entity itself is for when the
+whole row really is the input.
+
 ## Keys
 
 - **Single keys** are any scalar type: `i64`, `Uuid`, `String`,
@@ -139,8 +168,8 @@ filter: `update::<User>().apply(&p).filter(..)`.
   A caller holding a `&str` never allocates a `String` to look a row up:
 
 ```rust
-#[derive(Entity, Gettable)]
-#[entity(table = "entries")]
+#[derive(Entity)]
+#[entity(table = "entries", get)]
 struct Entry {
     #[id] stack: VarChar<64>,
     #[id] key: String,
@@ -188,9 +217,11 @@ update::<Accounts>()
 
 - The plain form is a zero-sized marker. It implements `Relation`, so it
   supports schema builders, unkeyed `update`/`delete` and insert shapes, but
-  not selects.
+  not selects. It has the `insert`, `update_columns` and `delete`
+  capabilities.
 - `table!(Accounts = "accounts" as Row { .. })` also emits a `Row` struct
-  with every derive, for migrations that read data.
+  with every derive and all four capabilities, for migrations that read
+  data.
 - A `table!` and the entity it was copied from produce the **same
   checksum**, so copying an entity into a migration is safe.
 
