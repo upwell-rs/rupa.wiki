@@ -25,9 +25,9 @@ then docs. Additive work can follow the release.
 | area | what |
 |---|---|
 | Entities | `Entity` with opt-in capabilities (`#[entity(get, insert, update_columns, delete)]`), separate write shapes, composite keys (up to 4), borrowed keys, `table!` snapshots, foreign keys and declared relations, bounded and fixed-length types, exact decimals, JSON columns |
-| Queries | typed builders, expressions scoped to their table at compile time (`Expr<T, S>`), DSL functions, JSON paths, joins (up to 10 sources) and `Joined` structs, atomic upserts, raw SQL, cross-table column refusal |
+| Queries | typed builders, expressions scoped to their table at compile time (`Expr<T, S>`), DSL functions, JSON paths, joins (up to 10 sources), `#[derive(Model)]` read models (columns, global and field-level joins, nested models, aggregate fields, alias paths such as `customer::name`), atomic upserts, raw SQL, cross-table column refusal |
 | Filters and pages | `#[derive(Filter)]` with optional and required criteria, offset pages, `Paged<T>` totals from `COUNT(*) OVER ()`, keyset cursors |
-| Aggregates | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, `#[derive(Aggregate)]` |
+| Aggregates | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, aggregate fields in a `Model` |
 | Repositories | `#[repository]`: one dyn-compatible mode, `RepoFuture`, unboxed inherent methods, `open_tx` / `tx`, streaming methods (`fn` and `async fn`), mocks via `#[repository] impl` |
 | Execution | one `Connection` abstraction; sync and async mode modules; one `query.execute` entry point, including streamed queries |
 | Streaming | lazy streams and batches on every driver and pool; PostgreSQL `DECLARE`/`FETCH` cursors; `Busy` instead of deadlocks |
@@ -46,7 +46,7 @@ then docs. Additive work can follow the release.
 | [#166](https://github.com/upwell-rs/rupa/issues/166) | `Executor::run` | behind the one `query.execute` entry point |
 | [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
 | [#23](https://github.com/upwell-rs/rupa/issues/23) | subqueries (`IN`, `EXISTS`, scalar) | |
-| [#24](https://github.com/upwell-rs/rupa/issues/24) | one-to-many relation loading | after the query DSL work |
+| [#24](https://github.com/upwell-rs/rupa/issues/24) | one-to-many relation loading | coming as `#[loaded]` fields of a `Model` (#214), after the query DSL work |
 | [#204](https://github.com/upwell-rs/rupa/issues/204) | the last stringified errors become typed sources | breaking, so before 0.1 |
 | [#207](https://github.com/upwell-rs/rupa/issues/207) | `on_unimplemented` diagnostics on every public trait | |
 | [#205](https://github.com/upwell-rs/rupa/issues/205) | the execution model in one design document | |

@@ -88,7 +88,7 @@ errors on the query:
 | `ResultError::Key` | a key longer than its `VarChar<N>` id. It is refused, never truncated into another key. |
 | `SourceError::ForeignColumn` | a column of another table in a single-table query, through `.unscoped()` (without it, the query doesn't compile) |
 | `SourceError::MisplacedAggregate` | an aggregate in `WHERE`, `ON` or `GROUP BY` built from dynamic expressions |
-| `ResultError::Cursor` | a keyset cursor from another query, or one that was altered or truncated |
+| `ResultError::Cursor` | a keyset cursor from another query, or one that was altered or truncated; or sort keys that could tie (`CursorError::NotUnique`), refused before the query runs |
 | `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
 | `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |

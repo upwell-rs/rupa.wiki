@@ -31,7 +31,7 @@ or evaluate it in memory in a test.
 | `select::<E>()…count()` | `i64`, the number of matching rows (of groups, on a grouped select) |
 | `get::<E>(&id)` | `Option<E>`, by primary key (needs the `get` [capability](Entities-and-Tables#entity-capabilities)) |
 | `select::<E>()…page(p).all()` / `.paged()` / `.after(c).limit(n).cursor_page()` | a page, a page with its total, or a keyset page, see [Pagination](#pagination) |
-| `select::<E>()…aggregate::<V>()` | grouped rows into a `#[derive(Aggregate)]` struct, see [Aggregates](#aggregates) |
+| `select::<M>()…all()` | `Vec<M>` for a `#[derive(Model)]` struct: its columns, joins and aggregates in one `SELECT`, see [Models](#models) |
 | `select::<E>()…streamed()` / `.batches(n)` / `.batched::<N>()` | a lazy row stream, see [Streaming](#streaming) |
 
 `filter` can be called several times; the conditions are joined with `AND`.
@@ -153,27 +153,125 @@ select::<User>()
     .filter(on!(Order::total > $min && User::active));
 ```
 
-Rows decode into tuples, where a left-joined side becomes `Option`, or into a
-`#[derive(Joined)]` struct that picks exactly the columns it needs:
+Rows decode into tuples, where a left-joined side becomes `Option`. To pick
+exactly the columns a screen needs, or to nest one row inside another,
+declare a [model](#models) instead.
+
+Up to 10 sources can be joined. Loading one-to-many relations into nested
+collections (`Vec<Book>` per author) is #24, planned for 0.1.
+
+## Models
+
+**An `Entity` is a table you work with; a `Model` is what you read.** An
+entity holds every column of its table and is what you insert, update and
+get by id. A `#[derive(Model)]` struct is the shape of one read: each field
+is a column, a joined row or an aggregate, all read in one `SELECT`. Every
+entity is the trivial model (all its own columns), so `select::<User>()` is
+unchanged.
 
 ```rust
-#[derive(Joined)]
-struct OrderLine {
-    #[from(Order::id)] order_id: i64,
-    #[from(Coupon::code)] coupon: Option<String>,   // left-joined: Option
-    #[flatten] user: User,                          // a whole entity
+#[derive(Model)]
+#[model(entity = User)]
+struct Brief {
+    id: i64,
+    name: String,
 }
 
-let lines: Vec<OrderLine> = select::<Order>()
-    .join::<User>().inner()
-    .join::<Coupon>().left()
-    .into::<OrderLine>()
+#[derive(Model)]
+#[model(entity = Order, left_join = Line)]          // a global join: a source, not a field
+struct Summary {
+    id: i64,                                         // Order's `id` column, by name
+    #[from(placed)] when: i64,                       // Order's `placed`, renamed
+    #[from(Line::qty)] qty: Option<i32>,             // a global join's column; left-joined: Option
+    #[inner_join(via = Order::user)] customer: Brief,   // a nested model
+    #[left_join(via = Order::reviewer)]
+    reviewer: Option<User>,                          // a whole entity; a left join is an Option
+}
+
+let rows: Vec<Summary> = select::<Summary>()
+    .filter(|s| s.customer.name.eq("Ada").and(s.qty.gt(2)))
+    .order_by(|s| s.when.desc())
     .all()
     .execute(&db)?;
 ```
 
-Up to 10 sources can be joined. Loading one-to-many relations into nested
-collections (`Vec<Book>` per author) is #24, planned for 0.1.
+- **The base.** `#[model(entity = ..)]` names the table the rows come from:
+  an entity or a `rupa::table!` marker.
+- **Plain fields.** A field without an attribute is the base's column of the
+  same name. `#[from(column)]` reads another of its columns,
+  `#[from(Table::column)]` a column of the base or of a global join, found
+  by type, and `#[from(alias::column)]` one of a join under an alias.
+- **Global joins.** `inner_join = ..` and `left_join = ..` in `#[model(..)]`
+  take the `#[query]` grammar, `Table [as alias] [via Entity::relation | on <condition>]`.
+  They bring a table into reach of `#[from(..)]` and aggregates, and never
+  become a field.
+- **Joined fields.** `#[inner_join]` and `#[left_join]` fill a field with a
+  whole entity or a nested model, through the one declared relation,
+  `via = Entity::relation`, or `on = <condition>`. The join is to-one: the
+  earlier table holds the reference, so the field is one row.
+- **Left joins are `Option`s**, both a left-joined field and a column of a
+  left-joined table. A `#[left_join]` field that isn't an `Option` doesn't
+  compile.
+- **Aggregate fields** (`#[count]`, `#[sum(..)]`, ..) make the model one row
+  per group, see [Aggregates](#aggregates).
+
+A join can be on a condition. A plain name in it is a column of the base, a
+path that starts with an alias or a joined field's name walks the model's
+handles, and a path that starts with a type names a table:
+
+```rust
+#[derive(Model)]
+#[model(entity = Order, inner_join = User as buyer on buyer::id == user_id)]
+struct Bought {
+    id: i64,
+    #[from(buyer::name)] buyer_name: String,
+}
+
+#[derive(Model)]
+#[model(entity = User)]
+struct Boss {
+    name: String,
+    #[left_join(on = boss::id == manager_id)]
+    boss: Option<Brief>,
+}
+```
+
+**Paths follow the struct.** A joined field's name, or a global join's
+alias, is a step in a path: `customer::name` in `#[query]` and
+`s.customer.name` in a closure reach the `name` of `Summary`'s customer, and
+a nested model's own joins go one step further (`customer::manager::name`,
+when the customer's model joins its manager). Nothing is flattened, so
+renaming a field inside `Brief` can't change what another model's query
+means. Each step is a field of a generated handle
+struct, so a misspelled column or step is rustc's own `no field` error on
+the token you wrote, and a field of the wrong type, or a missing or
+ambiguous relation, doesn't compile either.
+
+**`#[query]` reads the model its return type names.** The query names no
+`entity` and no joins: the model declares them.
+
+```rust
+#[query(filter = customer::name == $name && qty > 2, order_by = when desc)]
+fn for_customer(name: &str) -> Vec<Summary>;
+
+#[query(filter = Order::reviewed_by is_null && Line::qty > 1)]
+fn unreviewed() -> Vec<Summary>;
+
+#[query(filter = buyer::name == $name)]
+fn bought_by(name: &str) -> Vec<Bought>;
+```
+
+A path is read by its spelling, as Rust spells fields and types. When every
+segment is lower case it walks the model's handles; when one starts with a
+capital (or is `crate::`, `self::`, `super::` or a leading `::`) it names a
+table, the base or a global join, found by type. A bare name is a field of
+the model.
+
+A model's rows count and exist like an entity's:
+`select::<Summary>().count()` is an `i64` and `.exists()` a `bool`. A
+`#[query]` with those results has no row type to read the model from, so it
+names it: `#[query(entity = Summary, count, ..)]`. Models page like rows
+too (`Paged<Summary>`, `CursorPage<Summary>`), see [Pagination](#pagination).
 
 ## Filters
 
@@ -268,6 +366,10 @@ neither repeated nor skipped.
 - The sort keys must hold a unique key with `NOT NULL` columns, so no two
   rows share a position. Over a join, that means a unique key of every
   source. Over grouped rows, it means the full grouping key.
+- `#[query]` checks the sort keys at compile time for an entity's rows and
+  for tuple joins. Over a model, as in the builders, they are checked when
+  the query is built, before any SQL runs: keys that could tie are refused with
+  `CursorError::NotUnique` (in `ResultError::Cursor`).
 - A cursor carries a fingerprint of the query's table and sort keys, plus a
   checksum. A cursor from another query, or one that was edited, is refused
   before anything runs (`ResultError::Cursor`). The fingerprint leaves the
@@ -301,35 +403,44 @@ let per_flag: Vec<i64> = select::<Item>()
     .execute(&db)?;
 ```
 
-For several columns per group, derive `Aggregate`:
+For several columns per group, give a [model](#models) aggregate fields:
 
 ```rust
-#[derive(Debug, Aggregate)]
+#[derive(Debug, Model)]
+#[model(entity = Book, inner_join = Author)]
 struct BooksPerAuthor {
-    #[group_by(Author::NAME)] author: String,
-    #[count(Book::ID)] books: i64,
-    #[sum(Book::PAGES)] pages: Option<i64>,
-    #[avg(Book::PAGES)] avg_pages: Option<f64>,
+    #[group_by(Author::name)] author: String,
+    #[count(id)] books: i64,
+    #[sum(pages)] pages: Option<i64>,
+    #[avg(pages)] avg_pages: Option<f64>,
 }
 
-let prolific = select::<Book>()
-    .join::<Author>().inner()
-    .aggregate::<BooksPerAuthor>()
-    .having(BooksPerAuthor::BOOKS.gt(5))
-    .order_by(BooksPerAuthor::BOOKS.desc())
+let prolific = select::<BooksPerAuthor>()
+    .having(|r| r.books.gt(5))
+    .order_by(|r| r.books.desc())
     .all()
     .execute(&db)?;
 
-#[query(entity = Book, inner_join = Author, having = books > $min, order_by = books desc)]
+#[query(having = books > $min, order_by = books desc)]
 fn prolific(min: i64) -> Vec<BooksPerAuthor>;
 ```
 
-- **Handles, not aliases.** Each field gets a handle (`BooksPerAuthor::BOOKS`)
-  for `having` and `order_by`. It renders as the field's full expression,
-  because PostgreSQL accepts no output alias in `HAVING`. One condition can
-  mix handles and aggregate expressions.
+- **Aggregate fields.** `#[count]` (`COUNT(*)`), `#[count(col)]`,
+  `#[count_distinct(col)]`, `#[sum(col)]`, `#[avg(col)]`, `#[min(col)]` and
+  `#[max(col)]`, over a column named as in `#[from(..)]`. A field of another
+  type than the aggregate's doesn't compile.
+- **What a model groups by.** With a `#[group_by(col)]` field, by its
+  `#[group_by]` fields only. Without one, by the primary key of every table
+  its other fields read, so the aggregates run over the rows a global join
+  adds: `#[model(entity = Order, left_join = Line)]` with `id: i64` and
+  `#[count(Line::id)] lines: i64` counts each order's lines.
+- **Handles, not aliases.** The closures of `having` and `order_by` take the
+  model's handles (`r.books`). A handle renders as the field's full
+  expression, because PostgreSQL accepts no output alias in `HAVING`. One
+  condition can mix handles, base columns and aggregate expressions.
 - **Aggregates stand only where SQL allows them.** An aggregate in a
-  `filter`, or nested inside another aggregate, doesn't compile.
+  `filter` (an aggregate field's handle included), or nested inside another
+  aggregate, doesn't compile.
 - **Grouped columns.** A grouped select reads a column as a grouping key,
   inside an aggregate, or as a column that depends on a grouped primary key
   (PostgreSQL's rule, applied on every backend).
@@ -340,9 +451,11 @@ fn prolific(min: i64) -> Vec<BooksPerAuthor>;
 - **Counts are `i64`**, the type of SQL's `COUNT`, because PostgreSQL has no
   unsigned integers. Rows affected by a write stay `u64`.
 
-A `#[query]` is an aggregate query when its result type is a
-`#[derive(Aggregate)]` struct or it has a `having`. `#[query(count)]`
-returns an `i64`. See
+A `#[query]` groups when its result type is a model with aggregate fields,
+or when it has a `having`. In its `having` and `order_by`, a bare name is a
+field of the model and a call (`count(Book::id)`) an aggregate, and one
+condition may mix both. `#[query(count)]` returns an `i64`: the number of
+rows, or of groups. See
 [`docs/aggregates.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/aggregates.md).
 
 ## Declared queries: `#[rupa::query]`
@@ -355,8 +468,8 @@ for you, and the function returns `Query<R>`:
               order_by = created_at desc, limit = 50)]
 fn active_by_theme(active: bool, theme: &str) -> Vec<User>;
 
-#[rupa::query(entity = Book, inner_join = Author, filter = Author::name == $name)]
-fn books_by(name: &str) -> Vec<BookWithAuthor>;
+#[rupa::query(filter = customer::name == $name, order_by = when desc)]
+fn for_customer(name: &str) -> Vec<Summary>;               // a model: its joins come from the struct
 
 #[rupa::query(sql = "SELECT * FROM users WHERE email = $email")]
 fn raw_by_email(email: &str) -> Vec<User>;

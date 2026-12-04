@@ -29,7 +29,7 @@ flowchart TB
 |---|---|
 | `rupa` | the facade: re-exports, the feature graph, the driver registry (`dynamic`) |
 | `rupa-core` | values, the query IR, typed builders, entity/row/dialect traits, the connection, transaction, pool, portal and lock traits. **No IO.** |
-| `rupa-macros` | `Entity`, write-capability derives, `Joined`, `table!`, `on!`, `#[query]`, `#[repository]`, `#[dsl::function]` |
+| `rupa-macros` | `Entity`, write-capability derives, `Model`, `Filter`, `table!`, `on!`, `#[query]`, `#[repository]`, `#[dsl::function]` |
 | `rupa-sql` | rendering per dialect, the shape-keyed render cache, the script lexer and splitter |
 | `rupa-dsl-std` | `ilike`, `lower`, `upper`, JSON helpers and other built-in functions |
 | `rupa-migrate` | catalogs, plans, the per-engine session protocols, history, reports and operator commands |

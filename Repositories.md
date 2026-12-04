@@ -61,11 +61,11 @@ The macro doesn't hide anything that matters. You decide:
 | `filter = $filter` | a `#[derive(Filter)]` parameter as a whole condition, ANDed with the rest; see [Queries → Filters](Queries#filters) |
 | `limit = n`, `offset = n`, `page = $p` | paging (literals or `$param`; `page` takes a `Page`) |
 | `after = $cursor` | a keyset page after a `Cursor`, with `limit` and a `CursorPage<T>` result |
-| `having = <expr>` | a condition over groups. A bare name is a field of the `Aggregate` result struct; a call such as `count(Book::id)` is an aggregate. |
+| `having = <expr>` | a condition over groups. A bare name is a field of the result model; a call such as `count(Book::id)` is an aggregate. |
 | `count` | the number of matching rows, as an `i64` |
 | `batches = $n` / `batches = n` | the batch size of a streamed method with `Vec<T>` items |
-| `entity = T` | the entity, when the result type doesn't name it (`bool`, `u64`, joins) |
-| `inner_join = T`, `left_join = T` | joins over declared relations, or `on <expr>` / `via T::relation` |
+| `entity = T` | the entity or model, when the result type doesn't name it (`bool`, `u64`, `count`, tuple joins) |
+| `inner_join = T`, `left_join = T` | joins over declared relations, or `on <expr>` / `via T::relation`, for tuple results; a model declares its own |
 | `get` | by-id lookup. Needs the `get` [capability](Entities-and-Tables#entity-capabilities). |
 | `insert` | insert one (`&T`) or many (`&[T]`) rows |
 | `update` | update by id, from a full row or a keyed patch |
@@ -87,7 +87,7 @@ The **return type picks the terminal**:
 | `Upserted` | `Inserted`, `Updated` or `Skipped` for one upserted row |
 | `Paged<T>` | one page and the total over every page |
 | `CursorPage<T>` | a keyset page and the cursor of the next one |
-| a `#[derive(Aggregate)]` struct (in `Vec`, `Option` or alone) | grouped rows; the query becomes an aggregate query |
+| a `#[derive(Model)]` struct (in `Vec`, `Option`, `Paged`, `CursorPage` or alone) | its columns, joins and aggregates, as `select::<M>()` reads them; grouped when it has aggregate fields. Paths such as `customer::name` walk its joins; see [Queries → Models](Queries#models). |
 | `impl Iterator<Item = Result<T, E>>` / `impl Stream<..>` | a lazy stream of rows, `Vec<T>` batches or `Batch<N, T>`s; see [Streaming methods](#streaming-methods) |
 
 ## Streaming methods
