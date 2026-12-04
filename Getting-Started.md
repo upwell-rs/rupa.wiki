@@ -83,7 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = SqlitePool::connect(&DbConfig::new("sqlite::memory:"))?;
     raw()
         .sql("CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done BOOLEAN NOT NULL)")
-        .execute::<u64>()
+        .affected()
         .execute(&pool)?;
 
     // INSERT .. RETURNING: the stored row, with its generated id

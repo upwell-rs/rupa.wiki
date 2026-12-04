@@ -376,7 +376,7 @@ parameter, and `prefs.theme` is a JSON path into the `prefs` column.
 ## Raw SQL
 
 ```rust
-raw().sql("UPDATE counters SET n = n + 1 WHERE id = ").bind(7_i64).execute::<u64>()
+raw().sql("UPDATE counters SET n = n + 1 WHERE id = ").bind(7_i64).affected()
 raw().sql("SELECT id, email FROM users WHERE active").rows::<Vec<User>>()
 ```
 

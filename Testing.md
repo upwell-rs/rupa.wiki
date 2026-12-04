@@ -29,7 +29,7 @@ runtime adapter:
 #[test]
 fn signup_rejects_duplicate_email() {
     let pool = SqlitePool::connect(&DbConfig::new("sqlite::memory:")).unwrap();
-    raw().sql(ACCOUNTS_DDL).execute::<u64>().execute(&pool).unwrap();
+    raw().sql(ACCOUNTS_DDL).affected().execute(&pool).unwrap();
 
     let svc = Signups { accounts: Arc::new(AccountsRepo::new(pool)) };
     pollster::block_on(svc.signup("a@b.c")).unwrap();
