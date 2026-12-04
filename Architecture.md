@@ -86,7 +86,8 @@ flowchart LR
   same names. `Blocking<E>` adapts a sync engine to the async traits.
 - Streaming goes through one driver hook, `Portal::cursor`. Decoding,
   batching and error handling are shared. A `Gate` per connection makes
-  statements fail with `Busy` while a stream is open, without locks or system
+  statements fail with `Busy` while a stream is open (where the backend
+  can't interleave them; today every driver), without locks or system
   calls on the normal path.
 
 ## Where to change things

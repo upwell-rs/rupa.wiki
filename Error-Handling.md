@@ -92,7 +92,7 @@ errors on the query:
 | `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
 | `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
-| `TxError::Busy` | a statement on a connection that has an open stream |
+| `TxError::Busy` | a statement the driver can't run beside a stream open on its connection |
 | `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |
 | `TxError::AlreadyOpen` | a second top-level transaction on one connection |
 | `TxError::Poisoned` | a connection whose transaction state became unknown (a cancelled `COMMIT`) |

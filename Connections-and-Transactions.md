@@ -160,8 +160,9 @@ A [streamed query](Queries#streaming) holds a connection until it is
 dropped:
 
 - **On a connection or transaction**, it borrows that connection. While it
-  is open, other statements on the same connection fail at once with
-  `TxError::Busy`. Failing fast avoids a deadlock: a statement waiting for a
+  is open, a statement on the same connection that the driver can't run
+  beside it fails at once with `TxError::Busy` (today every driver refuses
+  them all; backends that can interleave them may allow them later). Failing fast avoids a deadlock: a statement waiting for a
   stream that its own task holds.
 - **On a pool**, it checks a connection out on its first read and returns it
   when dropped. It is never `Busy`, because the pool's other statements use

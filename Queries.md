@@ -437,9 +437,11 @@ How it works, and what to expect:
 - **Errors are items.** A failure while opening, reading or decoding arrives
   as the last item, as an `Err`, and keeps the driver's typed error.
 - **A stream holds one connection.** On a connection or transaction it
-  borrows that connection. While the stream is open, other statements on
-  the same connection fail at once with `TxError::Busy` rather than
-  deadlocking. Dropping the stream frees the connection.
+  borrows that connection. While the stream is open, a statement on the
+  same connection that the driver can't run beside it fails at once with
+  `TxError::Busy` rather than deadlocking. Today every driver refuses them
+  all; where the backend can interleave them (a PostgreSQL cursor inside a
+  transaction, SQLite), a later release may run them. Dropping the stream frees the connection.
 - **Pools stream too.** On a pool, the stream checks a connection out on its
   first read and holds it until it is dropped, so it is never `Busy`: the
   pool's other statements use other connections. Many open streams can
