@@ -157,7 +157,7 @@ Rows decode into tuples, where a left-joined side becomes `Option`. To pick
 exactly the columns a screen needs, or to nest one row inside another,
 declare a [model](#models) instead.
 
-Up to 10 sources can be joined. Loading one-to-many relations into nested
+Up to 16 sources can be joined. Loading one-to-many relations into nested
 collections (`Vec<Book>` per author) is #24, planned for 0.1.
 
 ## Models

@@ -25,7 +25,7 @@ then docs. Additive work can follow the release.
 | area | what |
 |---|---|
 | Entities | `Entity` with opt-in capabilities (`#[entity(get, insert, update_columns, delete)]`), separate write shapes, composite keys (up to 4), borrowed keys, `table!` snapshots, foreign keys and declared relations, bounded and fixed-length types, exact decimals, JSON columns |
-| Queries | typed builders, expressions scoped to their table at compile time (`Expr<T, S>`), DSL functions, JSON paths, joins (up to 10 sources), `#[derive(Model)]` read models (columns, global and field-level joins, nested models, aggregate fields, alias paths such as `customer::name`), atomic upserts, raw SQL, cross-table column refusal |
+| Queries | typed builders, expressions scoped to their table at compile time (`Expr<T, S>`), DSL functions, JSON paths, joins (up to 16 sources), `#[derive(Model)]` read models (columns, global and field-level joins, nested models, aggregate fields, alias paths such as `customer::name`), atomic upserts, raw SQL, cross-table column refusal |
 | Filters and pages | `#[derive(Filter)]` with optional and required criteria, offset pages, `Paged<T>` totals from `COUNT(*) OVER ()`, keyset cursors |
 | Aggregates | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, aggregate fields in a `Model` |
 | Repositories | `#[repository]`: one dyn-compatible mode, `RepoFuture`, unboxed inherent methods, `open_tx` / `tx`, streaming methods (`fn` and `async fn`), mocks via `#[repository] impl` |
