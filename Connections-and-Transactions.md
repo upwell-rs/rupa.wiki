@@ -167,5 +167,10 @@ dropped:
   when dropped. It is never `Busy`, because the pool's other statements use
   other connections. Open streams count against the pool's size like any
   other checkout, so many long-lived streams can exhaust it.
-- **On `Database`**, it streams through the pool or connection it erases,
-  `Database::single(..)` included.
+- **On `Database`**, it streams through the pool or connection it erases.
+- **On `Database::single(..)`**, a single connection shared between tasks,
+  the stream holds the connection, and a statement or `begin` from another
+  task waits until the stream is dropped, as it waits for an open
+  transaction. That is how a pool of one connection behaves too. Don't run a
+  statement on it from the task that holds the stream open: that statement
+  waits forever.
