@@ -741,9 +741,13 @@ parameter, and `prefs.theme` is a JSON path into the `prefs` column.
 ## Raw SQL
 
 ```rust
-raw().sql("UPDATE counters SET n = n + 1 WHERE id = ").bind(7_i64).affected()
+raw().sql("UPDATE counters SET n = n + 1 WHERE id = ").bind(7_i64).affected()      // Query<u64>
+raw().sql("DELETE FROM sessions WHERE expired").build::<bool>()                       // any row written
 raw().sql("SELECT id, email FROM users WHERE active").rows::<Vec<User>>()
 ```
+
+Name the result type in `rows::<R>()` or `build::<R>()` (or in the query's
+own type): `execute` can't infer it from how its result is used.
 
 `raw().sql` takes a `&'static str`, so SQL text can only come from string
 literals and constants in your code. Runtime values must go through `bind`.
