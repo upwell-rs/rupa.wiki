@@ -27,7 +27,7 @@ immediately (`Engine::Mode = Immediate`), async engines return a future
 runs through the mode trait's `Executor::run`: on a concrete async executor
 that is the executor's own future, not a boxed one, and a pool checks a
 connection out once per query, so a `Paged` page and its fallback count, or
-a model and its [`#[loaded]`](Queries#loaded-relations-loaded) statements,
+a model and its [`#[loaded]`](Read-Models#loaded-relations) statements,
 run on the same connection. The erased `Database` still checks out once
 per statement (#242). A streamed query returns the `Iterator` or `Stream`
 itself.
@@ -108,7 +108,7 @@ let tx = pool.begin_with(TxOptions::default().isolation(IsolationLevel::Serializ
   `ISOLATION LEVEL REPEATABLE READ READ ONLY`, MySQL sets `REPEATABLE READ`
   for that transaction and starts it `WITH CONSISTENT SNAPSHOT, READ ONLY`,
   SQLite uses a deferred `BEGIN`. A model with
-  [`#[loaded]` fields](Queries#loaded-relations-loaded) opens one by itself
+  [`#[loaded]` fields](Read-Models#loaded-relations) opens one by itself
   when it runs outside a transaction, and runs in yours, unnested, when it
   runs inside one.
 
@@ -174,7 +174,7 @@ feature that silently doesn't apply is worse than none.
 
 ## Streams occupy a connection
 
-A [streamed query](Queries#streaming) holds a connection until it is
+A [streamed query](Streaming) holds a connection until it is
 dropped:
 
 - **On a connection or transaction**, it borrows that connection. While it

@@ -36,7 +36,7 @@ The kinds form a small tree:
 | kind | causes | what it means |
 |---|---|---|
 | `NotFound` | | `.one()` matched no row |
-| `TooManyRows` | | `.one()` / `Option<T>` matched more than one, or a [scalar subquery](Queries#a-scalar-subquery-of-several-rows) returned several rows |
+| `TooManyRows` | | `.one()` / `Option<T>` matched more than one, or a [scalar subquery](Subqueries#a-scalar-subquery-of-several-rows) returned several rows |
 | `Constraint(_)` | `Unique`, `ForeignKey`, `NotNull`, `Check`, `Exclusion`, `Any` | the write breaks an integrity rule. Retrying fails the same way. |
 | `Conflict(_)` | `Deadlock`, `Serialization`, `Any` | lost to a concurrent transaction. `is_retryable()` is true. |
 | `Connection(_)` | `Refused`, `Closed`, `TooManyConnections`, `Auth`, `Tls`, … | the connection could not be opened, was lost, or couldn't be checked out |
@@ -118,11 +118,11 @@ Range errors do print the number that didn't fit (an integer in
 `OutOfRange`, a decimal in `DecimalError`), and a parser's own error may
 quote what it parsed.
 
-Errors in a [stream](Queries#streaming) keep the driver's typed error too:
+Errors in a [stream](Streaming) keep the driver's typed error too:
 a division by zero on row three of a PostgreSQL stream is a `PgError::Db`
 with its SQLSTATE, the same error the buffered path returns.
 
-A [`#[loaded]`](Queries#loaded-relations-loaded) `Option<M>` field that
+A [`#[loaded]`](Read-Models#loaded-relations) `Option<M>` field that
 finds more than one row for its parent fails with
 `ResultError::Load(LoadError::TooManyChildren)`.
 
@@ -159,9 +159,9 @@ errors on the query:
 | `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
 | `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
-| `RenderError::Subquery { refusal, .. }` | a [subquery](Queries#subqueries) the dialect can't run as written: `SubqueryRefusal::ScalarRows` (SQLite, a scalar subquery that may yield several rows), `CorrelatedWriteTarget` (MySQL, a correlated subquery of an `UPDATE` or `DELETE` that reads its target) |
+| `RenderError::Subquery { refusal, .. }` | a [subquery](Subqueries) the dialect can't run as written: `SubqueryRefusal::ScalarRows` (SQLite, a scalar subquery that may yield several rows), `CorrelatedWriteTarget` (MySQL, a correlated subquery of an `UPDATE` or `DELETE` that reads its target) |
 | `SourceError::InsertCorrelation` | an upsert assignment correlated with the insert |
-| `ResultError::Load(LoadError::Streamed)` | a model with [`#[loaded]` fields](Queries#loaded-relations-loaded) streamed (not supported yet) |
+| `ResultError::Load(LoadError::Streamed)` | a model with [`#[loaded]` fields](Read-Models#loaded-relations) streamed (not supported yet) |
 | `ResultError::Load(LoadError::Unloaded)` | such a model decoded by hand with `Query::decode`, which runs no other statement |
 | `TxError::Busy` | a statement the driver can't run beside a stream open on its connection |
 | `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |

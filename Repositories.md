@@ -58,7 +58,7 @@ The macro doesn't hide anything that matters. You decide:
 |---|---|
 | `filter = <expr>` | a `WHERE` clause. Fields are written by name, `$param` binds a method parameter, `prefs.theme` is a JSON path. `&&`, `\|\|`, `!`, `==`, `!=`, `<`, `<=`, `>`, `>=` and DSL calls such as `rupa::dsl::ilike(email, $p)` are allowed. |
 | `order_by = a, b desc` | ordering |
-| `filter = $filter` | a `#[derive(Filter)]` parameter as a whole condition, ANDed with the rest; see [Queries → Filters](Queries#filters) |
+| `filter = $filter` | a `#[derive(Filter)]` parameter as a whole condition, ANDed with the rest; see [Filter structs](Filtering-and-Expressions#filter-structs) |
 | `limit = n`, `offset = n`, `page = $p` | paging (literals or `$param`; `page` takes a `Page`) |
 | `after = $cursor` | a keyset page after a `Cursor`, with `limit` and a `CursorPage<T>` result |
 | `having = <expr>` | a condition over groups. A bare name is a field of the result model; a call such as `count(Book::id)` is an aggregate. |
@@ -70,10 +70,10 @@ The macro doesn't hide anything that matters. You decide:
 | `insert` | insert one (`&T`) or many (`&[T]`) rows |
 | `update` | update by id, from a full row or a keyed patch |
 | `delete` | delete by id |
-| `upsert, on = (a, b), update = c` / `do_nothing` / `on_constraint = ".."` | an atomic upsert, see [Queries → Upserts](Queries#upserts) |
+| `upsert, on = (a, b), update = c` / `do_nothing` / `on_constraint = ".."` | an atomic upsert, see [Writes → Upserts](Writes#upserts) |
 | `returning` | return the stored row(s) of a write (not on MySQL) |
 | `sql = ".."` | hand-written SQL with `$param` placeholders, still bound |
-| `snapshot = false` / `snapshot = true` | whether a model's [`#[loaded]` fields](Queries#loaded-relations-loaded) load in one read-only snapshot outside a transaction (default: the model's `#[model(snapshot = ..)]`, which defaults to `true`). Only for a query of a model's rows. |
+| `snapshot = false` / `snapshot = true` | whether a model's [`#[loaded]` fields](Read-Models#loaded-relations) load in one read-only snapshot outside a transaction (default: the model's `#[model(snapshot = ..)]`, which defaults to `true`). Only for a query of a model's rows. |
 
 The **return type picks the terminal**:
 
@@ -88,7 +88,7 @@ The **return type picks the terminal**:
 | `Upserted` | `Inserted`, `Updated` or `Skipped` for one upserted row |
 | `Paged<T>` | one page and the total over every page |
 | `CursorPage<T>` | a keyset page and the cursor of the next one |
-| a `#[derive(Model)]` struct (in `Vec`, `Option`, `Paged`, `CursorPage` or alone) | its columns, joins and aggregates, as `select::<M>()` reads them, then its `#[loaded]` fields; grouped when it has aggregate fields. Paths such as `customer::name` walk its joins; see [Queries → Models](Queries#models). |
+| a `#[derive(Model)]` struct (in `Vec`, `Option`, `Paged`, `CursorPage` or alone) | its columns, joins and aggregates, as `select::<M>()` reads them, then its `#[loaded]` fields; grouped when it has aggregate fields. Paths such as `customer::name` walk its joins; see [Read Models](Read-Models). |
 | `impl Iterator<Item = Result<T, E>>` / `impl Stream<..>` | a lazy stream of rows, `Vec<T>` batches or `Batch<N, T>`s; see [Streaming methods](#streaming-methods) |
 
 ## Streaming methods
@@ -192,11 +192,11 @@ statement depends on its values:
 - generic methods, and parameter or result types a `static` can't name.
 
 A literal limit (`limit = 20`) or a literal argument to a DSL function's
-[constant parameter](Queries#custom-dsl-functions) (`ends_with(email, ".io")`)
+[constant parameter](DSL-Functions#a-lowering-never-sees-a-bound-value) (`ends_with(email, ".io")`)
 keeps the method built once. A `get` lookup
 borrows its key, and a key too long for its `VarChar<N>` id is still refused
 with `ResultError::Key` before anything is sent. A model with
-[`#[loaded]` fields](Queries#loaded-relations-loaded) is built once too;
+[`#[loaded]` fields](Read-Models#loaded-relations) is built once too;
 each call puts its values into the statement and runs its loads and its
 snapshot as any query does.
 

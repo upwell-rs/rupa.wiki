@@ -194,7 +194,7 @@ struct Book {
 ```
 
 That gives the foreign key to migrations, and lets `join::<Author>()` find
-the join condition. See [Queries → Joins](Queries#joins).
+the join condition. See [Joins](Joins).
 
 ## Tables without a row type: `table!`
 
