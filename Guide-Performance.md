@@ -86,6 +86,13 @@ reads through a server-side cursor.
   batch short.
 - On MySQL a stream dropped early still reads the rest of the result, so
   put a `limit` on streams you may abandon.
+- A model with `#[loaded]` fields streams too, each batch loaded before it
+  is yielded, but on MySQL, sqlx SQLite, and PostgreSQL with
+  `snapshot(false)` outside a transaction **the rest of the base result is
+  read into memory first**. There, page through a large loaded result with
+  a cursor page instead. On PostgreSQL keep the snapshot (the default) and
+  memory stays bounded. See
+  [Streaming](Streaming#memory-some-backends-read-the-rest-of-the-base-result-first).
 
 ## 5. Keep repository statements static
 

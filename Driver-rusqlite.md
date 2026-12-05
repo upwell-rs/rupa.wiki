@@ -173,8 +173,11 @@ statements in one snapshot transaction when none is open (a deferred
   In rollback-journal mode, writers on other connections wait for it
   (within their busy timeout); in WAL mode they don't.
 
-A model with `#[loaded]` fields can't be streamed yet: its rows fail with
-`LoadError::Streamed`. See [Streaming](Streaming).
+A model with `#[loaded]` fields streams with bounded memory: the cursor
+steps its base statement beside the statements loading the fields, one
+batch at a time, without reading ahead. Outside a transaction its snapshot
+is a deferred `BEGIN`, rolled back when the cursor is dropped. See
+[Streaming](Streaming#models-with-loaded-fields).
 
 ## Sharing
 

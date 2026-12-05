@@ -173,8 +173,17 @@ rollback.
   `TxError::Busy` without waiting. Statements that passed their busy check
   before it opened finish first, so pipelining is kept.
 
-A pool checks out a connection per stream. A model with `#[loaded]` fields
-can't be streamed yet (`LoadError::Streamed`); see [Streaming](Streaming).
+A pool checks out a connection per stream.
+
+A model with `#[loaded]` fields streams through a server-side cursor in its
+read-only snapshot (`REPEATABLE READ READ ONLY`, outside a transaction) or
+in the caller's transaction, one batch at a time: the loads run between two
+`FETCH`es. **With `snapshot(false)` outside a transaction, the rest of the
+base result is read into memory** before the first loads run, because the
+protocol answers one statement at a time. The snapshot is begun on the
+first poll and committed after the last row; for a stream dropped
+earlier, the executor owes the rollback. See
+[Streaming](Streaming#models-with-loaded-fields).
 
 ## Statements built once
 

@@ -152,6 +152,15 @@ behaves like PostgreSQL's `pg_advisory_xact_lock`.
   Put a `limit` on queries you may abandon.
 - While a cursor lives, the executor's other statements fail with
   `TxError::Busy` on any thread, without waiting.
+- **A model with `#[loaded]` fields reads the rest of its base result into
+  memory** before the first loads run, then serves the rows from there:
+  MySQL answers one statement at a time and has no cursor a statement could
+  run between batches. The children still load a batch at a time, but
+  memory grows with the whole base result. Outside a transaction the cursor
+  owns a `REPEATABLE READ READ ONLY` transaction with a consistent snapshot,
+  rolled back when it is dropped. For a large loaded result, read it a
+  [cursor page](Pagination) at a time instead. See
+  [Streaming](Streaming#models-with-loaded-fields).
 
 ## Statements built once
 

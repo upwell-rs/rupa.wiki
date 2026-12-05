@@ -35,7 +35,7 @@ then docs. Additive work can follow the release.
 | Aggregates | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, aggregate fields in a `Model` |
 | Repositories | `#[repository]`: one dyn-compatible mode, `RepoFuture`, unboxed inherent methods, `open_tx` / `tx`, streaming methods (`fn` and `async fn`), mocks via `#[repository] impl`, statements built once and bound borrowed, checked by `rupa::verify!` (#36) |
 | Execution | one `Connection` abstraction; sync and async mode modules; one `query.execute` entry point, including streamed queries, run through `Executor::run` with no boxed future on concrete async executors (#166) |
-| Streaming | lazy streams and batches on every driver and pool; PostgreSQL `DECLARE`/`FETCH` cursors; `Busy` instead of deadlocks |
+| Streaming | lazy streams and batches on every driver and pool; PostgreSQL `DECLARE`/`FETCH` cursors; `Busy` instead of deadlocks; models with `#[loaded]` fields streamed a batch at a time, each batch loaded before it is yielded, in one snapshot (#214 M5, #260–#262) |
 | Transactions | savepoints, isolation, access modes (`BEGIN IMMEDIATE` on SQLite, read-only snapshots), cancellation poisoning, advisory locks, native PostgreSQL RLS |
 | Errors | `rupa::DatabaseError` with a portable `ErrorKind` tree; typed row, decode, stream and connection errors, with library errors kept as typed sources (#204) |
 | Drivers | tokio-postgres, postgres, rusqlite, mysql, sqlx (PostgreSQL, MySQL, SQLite), memory; pools; TLS; configuration-driven selection |
@@ -47,7 +47,6 @@ then docs. Additive work can follow the release.
 
 | issue | what | notes |
 |---|---|---|
-| M5 of [#214](https://github.com/upwell-rs/rupa/issues/214) | streaming models with `#[loaded]` fields | **in progress.** Today such a stream fails with `LoadError::Streamed`; read them with `all` or a page |
 | [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
 | [#25](https://github.com/upwell-rs/rupa/issues/25) | optional filters as statements built once | a bitmask table of statements per filter, instead of building per call |
 | [#258](https://github.com/upwell-rs/rupa/issues/258) | borrowed binding on mysql and sqlx | they copy the statement with the values in place for now |

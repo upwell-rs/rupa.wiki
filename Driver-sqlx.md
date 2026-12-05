@@ -135,6 +135,21 @@ dropped; meanwhile the executor's other statements fail with
 on PostgreSQL come from a server-side cursor; everything else is read as
 sqlx reads it and grouped into batches on the client.
 
+A model with `#[loaded]` fields runs its loads on the same connection,
+beside the open result. Outside a transaction the cursor owns a read-only
+snapshot, begun on its first poll and committed after its last row (for a
+stream dropped earlier, the executor owes the rollback). How the base rows
+are read depends on the backend:
+
+| backend | base rows of a loaded stream |
+|---|---|
+| PostgreSQL, in the snapshot or a transaction | a server-side cursor, one `FETCH` per batch; the loads run between two `FETCH`es (the cursor locks the connection per `FETCH`, and the busy check keeps other statements out) |
+| PostgreSQL with `snapshot(false)` outside a transaction | **the rest of the result is read into memory first** |
+| MySQL | **the rest of the result is read into memory first** |
+| SQLite | **the rest of the result is read into memory first** (unlike [rusqlite](Driver-rusqlite), which steps it beside the loads) |
+
+See [Streaming](Streaming#models-with-loaded-fields).
+
 ## Statements built once
 
 Rendered SQL is cached by shape, and handed to sqlx as the render cache's

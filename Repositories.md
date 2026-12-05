@@ -128,9 +128,12 @@ let mut rows = repo.of_kind("signup").await?;    // the statement has run
 - **Through the trait,** a streamed method returns a boxed `RepoStream`
   (or `RepoIter`) so the trait stays dyn-compatible. `{Trait}Repo<C>`'s own
   method of the same name returns the unboxed stream.
-- **Not for loaded models yet.** A stream of a model with `#[loaded]`
-  fields fails with `LoadError::Streamed` before anything is sent; return a
-  `Vec`, `Paged` or `CursorPage` until streaming them lands (M5 of #214).
+- **Loaded models stream too.** A streamed method of a model with
+  `#[loaded]` fields loads each batch before yielding it, through `&dyn`
+  and `repo.tx(&tx)` as well. On MySQL, sqlx SQLite, and PostgreSQL with
+  `snapshot = false` outside a transaction, the rest of the base result is
+  read into memory first; see
+  [Streaming](Streaming#models-with-loaded-fields).
 - **One limit is real.** An async repository over a *sync* connection can't
   stream through `dyn`, because rusqlite's cursors can't move between
   threads. It fails with `TxError::CannotStream`. The unboxed method, or a

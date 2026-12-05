@@ -94,10 +94,11 @@ has the full key table. `$name` binds a parameter, and `prefs.theme` is a
 JSON path into the `prefs` column. The return type picks the terminal: a
 `Vec`, an `Option`, one row, a `bool`, a count, a page or a stream.
 
-## Still to come
+## Streaming models with `#[loaded]` fields
 
-- **Streaming models with `#[loaded]` fields** (M5 of #214), in progress.
-  Until then they fail with `LoadError::Streamed`; see
-  [Read Models](Read-Models#loaded-relations).
+They stream like any other rows (M5 of #214, done): each batch is loaded
+before it is yielded, in a read-only snapshot outside a transaction. On
+some backends the rest of the base result is read into memory first. See
+[Streaming](Streaming#models-with-loaded-fields).
 
-See [Roadmap and Status](Roadmap-and-Status).
+See [Roadmap and Status](Roadmap-and-Status) for what's still to come.

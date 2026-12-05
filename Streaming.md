@@ -34,7 +34,9 @@ returns an `impl Iterator`, on an async one an `impl Stream`.
   the pool's other statements use other connections. Many open streams can
   exhaust the pool, as any other long checkout would. The erased
   `Database`, `BoxExecutor` and `Database::single` stream the same way.
-- **A stream never opens a transaction on its own.**
+- **A stream never opens a transaction on its own,** except the read-only
+  snapshot a [model with `#[loaded]` fields](#models-with-loaded-fields)
+  streams in, outside a transaction.
 - **Batch sizes** bound how many rows are decoded and held at once.
   `batches(n)` takes a `NonZeroUsize` at run time; `batched::<N>()` fixes
   it at compile time and yields a `Batch<N, T>`.
@@ -75,10 +77,105 @@ statement has run).
 
 ## Models with `#[loaded]` fields
 
-A model with [`#[loaded]` fields](Read-Models#loaded-relations) can't be
-streamed yet: running it fails with `ResultError::Load(LoadError::Streamed)`
-before anything is sent. Read it with `.all()` or a [page](Pagination)
-until streaming loaded models lands (M5 of #214).
+A model with [`#[loaded]` fields](Read-Models#loaded-relations) streams like
+any other row type. Rows, `batches(n)`, `batched::<N>()`, sync and async all
+work, and so do streamed `#[query]` functions and repository methods,
+through `&dyn` and `repo.tx(&tx)` included:
+
+```rust
+// Author has `#[loaded] latest: Vec<PostView>` and `#[loaded] profile: Option<Profile>`
+let authors = select::<Author>().order_by(|a| a.id.asc()).streamed();
+
+for author in authors.execute(&db) {
+    let author = author?;          // its posts and profile are already attached
+}
+
+#[repository]
+pub trait AuthorRows {
+    #[query(order_by = id, batches = $size)]
+    fn in_batches(&self, size: NonZeroUsize)
+        -> impl Iterator<Item = Result<Vec<Author>, DatabaseError>>;
+}
+
+let repo: &dyn AuthorRows = &AuthorRowsRepo::new(&db);
+let tx = db.begin()?;
+for batch in repo.tx(&tx).in_batches(NonZeroUsize::new(2).unwrap()) {
+    let batch = batch?;            // two authors, every level loaded
+}
+tx.rollback()?;
+```
+
+**How it runs.** The stream reads a batch of base rows: its batch size, or
+**256 rows** for `streamed()`. It then runs the statements that load the
+batch's `#[loaded]` fields (one per level, as `.all()` does) on the **same
+connection**, beside its open result. It yields the batch only once every
+level is attached. Then it reads the next batch, and so on.
+
+**One snapshot.** Outside a transaction the stream owns a read-only
+snapshot, so the base rows and every load see the database as of one moment.
+It is the same snapshot `.all()` opens for these models (see
+[Read Models](Read-Models#loaded-relations)), held until the stream ends or
+is dropped. Inside a transaction everything runs in your transaction.
+`.snapshot(false)` (or `#[model(snapshot = false)]` /
+`#[query(snapshot = false)]`) keeps the one connection without a snapshot:
+each load then sees what was committed before it ran.
+
+### Memory: some backends read the rest of the base result first
+
+To run a load statement, the connection must answer it. Not every backend
+can pause a result to answer another statement. Where it can't, the stream
+reads **every remaining base row into memory** before the first batch's
+loads run, then serves the rows from there. The children are still loaded
+a batch at a time, but memory grows with the whole base result, as if you
+had called `.all()` on the base rows:
+
+| backend | base rows of a loaded stream |
+|---|---|
+| [rusqlite](Driver-rusqlite) | stepped beside the loads, one batch at a time |
+| PostgreSQL ([postgres](Driver-postgres), [tokio-postgres](Driver-tokio-postgres), [sqlx](Driver-sqlx)) in the snapshot (the default) or in a transaction | a server-side cursor (`DECLARE`, then one `FETCH` per batch), one batch at a time |
+| PostgreSQL with `snapshot(false)`, outside a transaction | **the rest of the result is read into memory first** |
+| MySQL ([mysql](Driver-mysql), sqlx MySQL) | **the rest of the result is read into memory first** |
+| SQLite on [sqlx](Driver-sqlx) | **the rest of the result is read into memory first** |
+| [memory](Driver-memory) | already in memory: the backend evaluates every result in full |
+
+A stream of rows **without** `#[loaded]` fields isn't affected; it reads as
+the [per-driver table](#per-driver) above says.
+
+To stream a large loaded result with bounded memory:
+
+- on PostgreSQL, keep the snapshot (the default) or stream inside a
+  transaction;
+- on MySQL and sqlx SQLite, read it a page at a time with a
+  [cursor page](Pagination) (`after`) instead of streaming it;
+- or stream the base model without `#[loaded]` fields and load what you
+  need per batch yourself.
+
+### Errors
+
+Errors stay items: a failed load ends the stream with an `Err` item, and
+the batch it interrupted isn't yielded. Every driver rupa ships runs loads
+beside its rows. A third-party driver whose cursor can't
+(`RowCursor::run_beside` left at its default) fails the stream with
+`ResultError::Load(LoadError::Beside)` as its one item; read such rows with
+`.all()` there.
+
+### For driver authors
+
+A loaded stream needs three things from a driver, all with defaults that
+keep an older driver compiling:
+
+- `RowCursor::run_beside` (async: `AsyncRowCursor::poll_beside`) runs a
+  statement on the cursor's connection while its result is open. The
+  default answers "can't", which is `LoadError::Beside`.
+- `AsyncRowCursor::poll_end` finishes what the cursor owes once its rows
+  are read, such as the snapshot's `COMMIT`.
+- `Portal::snapshot_cursor` opens a cursor that owns a read-only snapshot
+  outside a transaction. It defaults to `cursor`, which is right inside a
+  transaction. `rupa::sync::begin_snapshot` and `rupa::asynchronous::Snapshot`
+  help a connection implement it.
+
+`DynPortal` has no default: it gained the required method
+`snapshot_cursor_dyn` (a breaking change in #260).
 
 ## Streaming or buffering?
 

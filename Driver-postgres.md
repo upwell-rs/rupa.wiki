@@ -113,6 +113,14 @@ the client's lock while it lives:
   client discards it before the next statement's answer.
 - While a cursor lives, the executor's other statements fail with
   `TxError::Busy` on any thread, without waiting.
+- **A model with `#[loaded]` fields** streams through a server-side cursor
+  in its read-only snapshot (a `REPEATABLE READ READ ONLY` transaction the
+  cursor owns outside a transaction, rolled back when it is dropped) or in
+  your transaction. The loads run between two `FETCH`es, one batch at a
+  time. **With `snapshot(false)` outside a transaction, the rest of the
+  base result is read into memory** before the first loads run, since the
+  protocol answers one statement at a time. See
+  [Streaming](Streaming#models-with-loaded-fields).
 
 ```rust
 use std::num::NonZeroUsize;

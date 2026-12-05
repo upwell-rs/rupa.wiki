@@ -161,7 +161,7 @@ errors on the query:
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
 | `RenderError::Subquery { refusal, .. }` | a [subquery](Subqueries) the dialect can't run as written: `SubqueryRefusal::ScalarRows` (SQLite, a scalar subquery that may yield several rows), `CorrelatedWriteTarget` (MySQL, a correlated subquery of an `UPDATE` or `DELETE` that reads its target) |
 | `SourceError::InsertCorrelation` | an upsert assignment correlated with the insert |
-| `ResultError::Load(LoadError::Streamed)` | a model with [`#[loaded]` fields](Read-Models#loaded-relations) streamed (not supported yet) |
+| `ResultError::Load(LoadError::Beside)` | a model with [`#[loaded]` fields](Read-Models#loaded-relations) streamed through a third-party driver whose cursor can't run statements beside its rows (every driver rupa ships can) |
 | `ResultError::Load(LoadError::Unloaded)` | such a model decoded by hand with `Query::decode`, which runs no other statement |
 | `TxError::Busy` | a statement the driver can't run beside a stream open on its connection |
 | `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |
@@ -179,9 +179,10 @@ another library's error (a parser's, the driver's). That includes
 variant instead of comparing with `assert_eq!`:
 
 ```rust
+// Author has #[loaded] fields; decoding by hand runs none of their statements
 assert!(matches!(
-    query.ensure_runnable(),
-    Err(ResultError::Load(LoadError::Streamed))
+    select::<Author>().all().decode(rupa::core::Output::Affected(0)),
+    Err(ResultError::Load(LoadError::Unloaded))
 ));
 assert!(matches!(err, RenderError::Subquery { refusal: SubqueryRefusal::ScalarRows, .. }));
 ```

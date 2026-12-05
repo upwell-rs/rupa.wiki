@@ -228,14 +228,18 @@ transactions as `TxOptions::default().snapshot()`.
 let rows = select::<Author>().all().snapshot(false).execute(&pool)?;
 ```
 
+**Streaming.** `.streamed()`, `.batches(n)`, `.batched::<N>()` and
+streamed `#[query]` or repository methods load these fields too. The stream
+reads a batch of base rows (256 for `streamed()`), runs the batch's loads on
+the same connection and yields it once every level is attached, all in the
+snapshot above (or your transaction). That includes a stream on the erased
+`Database`, which keeps its one checked-out connection for the stream. On
+some backends the rest of the base result is read into memory first; see
+[Streaming](Streaming#models-with-loaded-fields).
+
 
 **Not yet:**
 
-- **Streaming.** A model with `#[loaded]` fields can't be streamed yet:
-  `.streamed()`, `.batches(n)` and streaming `#[query]` or repository
-  methods build, but running them fails before anything is sent, with
-  `ResultError::Load(LoadError::Streamed)` ("read it with `all`"). Streaming
-  loaded models is in progress (M5 of #214).
 - **Decoding by hand.** `Query::decode` runs no other statement and refuses
   such a query with `LoadError::Unloaded`. Run it with `execute`.
 - A model with `#[loaded]` fields can't be nested in a `#[inner_join]` or

@@ -153,7 +153,11 @@ counts are pinned exactly in `tests/allocs.rs`.
 `.all()` buffers. `.streamed()` / `.batches(n)` read lazily: server-side
 cursors on PostgreSQL, statement stepping on SQLite, row-by-row reads on
 MySQL. Memory stays bounded, whatever the size of the result. A stream on a
-pool holds one checked-out connection for its lifetime.
+pool holds one checked-out connection for its lifetime. A model with
+`#[loaded]` fields is the exception: on MySQL, sqlx SQLite, and PostgreSQL
+with `snapshot(false)` outside a transaction, its stream reads the rest of
+the base result into memory before the first loads run (see
+[Streaming](Streaming#models-with-loaded-fields)).
 
 ### Totals without a second query
 

@@ -54,5 +54,8 @@ in-process `LockTable`; databases sharing a table contend for its keys).
   it opens and then decoded a row or batch at a time, so batch size doesn't
   bound memory. The busy contract is the same as everywhere: while a result
   is open, other statements fail with `TxError::Busy`.
+- **Models with `#[loaded]` fields stream** as on every driver: the cursor
+  runs the loading statements on the database beside its rows, a batch at a
+  time. The base result is already in memory, as every result is here.
 - Statements built once are bound through the default path (values copied
   into the statement); #258 tracks a borrowed override.
