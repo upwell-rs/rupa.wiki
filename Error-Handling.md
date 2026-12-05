@@ -36,7 +36,7 @@ The kinds form a small tree:
 | kind | causes | what it means |
 |---|---|---|
 | `NotFound` | | `.one()` matched no row |
-| `TooManyRows` | | `.one()` / `Option<T>` matched more than one |
+| `TooManyRows` | | `.one()` / `Option<T>` matched more than one, or a [scalar subquery](Queries#a-scalar-subquery-of-several-rows) returned several rows |
 | `Constraint(_)` | `Unique`, `ForeignKey`, `NotNull`, `Check`, `Exclusion`, `Any` | the write breaks an integrity rule. Retrying fails the same way. |
 | `Conflict(_)` | `Deadlock`, `Serialization`, `Any` | lost to a concurrent transaction. `is_retryable()` is true. |
 | `Connection(_)` | `Refused`, `Closed`, `TooManyConnections`, `Auth`, `Tls`, … | the connection could not be opened, was lost, or couldn't be checked out |
@@ -92,6 +92,8 @@ errors on the query:
 | `ConflictError::*` | an upsert whose outcome or target the backend can't determine |
 | `RenderError::UnsupportedCapability` | `RETURNING` on MySQL |
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
+| `RenderError::Subquery { refusal, .. }` | a [subquery](Queries#subqueries) the dialect can't run as written: `SubqueryRefusal::ScalarRows` (SQLite, a scalar subquery that may yield several rows), `CorrelatedWriteTarget` (MySQL, a correlated subquery of an `UPDATE` or `DELETE` that reads its target) |
+| `SourceError::InsertCorrelation` | an upsert assignment correlated with the insert |
 | `TxError::Busy` | a statement the driver can't run beside a stream open on its connection |
 | `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |
 | `TxError::AlreadyOpen` | a second top-level transaction on one connection |
