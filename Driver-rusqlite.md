@@ -37,6 +37,10 @@ let test = SqliteExecutor::open_in_memory()?;      // a private in-memory databa
 let wrapped = SqliteExecutor::new(rusqlite::Connection::open("app.db")?)?;
 ```
 
+A single executor turns on `case_sensitive_like` but, unlike the pool, not
+`foreign_keys`, so references aren't enforced on it until you turn them on:
+`db.connection().pragma_update(None, "foreign_keys", true)?`.
+
 A pool, from a URL:
 
 ```rust
