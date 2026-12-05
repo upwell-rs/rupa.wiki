@@ -47,7 +47,7 @@ let ada = users.by_email("ada@example.com").await?;
 
 ## Status
 
-RUPA is **pre-1.0**. The current pre-release is `0.1.0-pre.3`, published
+RUPA is **pre-1.0**. The current pre-release is `0.1.0-pre.4`, published
 from the `release/stable-api` branch. 0.1.0 is the first release whose API we
 intend to keep stable. Breaking changes land before 0.1, while they are still
 free. See [Roadmap and Status](Roadmap-and-Status) for what is done and what
