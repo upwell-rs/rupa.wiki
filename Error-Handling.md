@@ -62,17 +62,61 @@ own error stays reachable with `e.downcast_ref::<PgError>()`.
 
 ## Row and decoding errors
 
-A column that can't be read is a structured `RowError`, not a string:
+Reading a row fails in two places, and each has a structured error, not a
+string.
 
-- `Mismatch`: the database type isn't the expected type
-- `OutOfRange`: the value doesn't fit (an `i64` into an `i32`)
-- `Invalid`: the value failed to parse, with the parser's error as `source()`
-- `Read`: the driver library failed
+**The driver can't read a column: `RowError`.**
+
+- `IndexOutOfRange`: the row has fewer columns than the query projected
+- `Mismatch`: the database type is never read as the expected type
+- `OutOfRange`: an integer doesn't fit (an `i64` into an `i32`)
+- `Invalid`: the value failed to parse (text that isn't UTF-8, a UUID or a
+  date), with the parser's error as `source()`
+- `Read`: the driver library failed, with its error as `source()`
 - `NotEnabled`: the type is behind a cargo feature you didn't enable
 
-Each one names the column index, the type it was read as, and the database's
-type. **It never includes the value.** Error messages are often logged, and
-the value might be a password hash or personal data.
+Each one names the column index, the type it was read as, and what the
+column held (the database's type name, where the driver knows it).
+
+**A value can't become the field's type: `DecodeError`.** It is a struct:
+`column()` names the field's column when known, and `reason()` returns a
+`DecodeReason`:
+
+| reason | what happened | `source()` |
+|---|---|---|
+| `Mismatch { expected, found }` | a value of another SQL type | |
+| `Null { expected }` | `NULL` for a field that isn't an `Option` | |
+| `TextTooLong(_)` | text longer than its `VarChar<N>` | `TooLong` |
+| `BytesTooLong(_)` | bytes longer than their `VarBinary<N>` | `BytesTooLong` |
+| `BytesLength { expected, len }` | another length than an `[u8; N]` field | |
+| `Decimal(_)` | too many digits for a `Decimal<P, S>` | `DecimalError` |
+| `Json(_)` | a JSON document that doesn't deserialize into the field | `serde_json::Error` |
+| `Other(_)` | your `ScalarColumn` refused it with its own error | that error |
+| `Message(_)` | your `ScalarColumn` refused it with a message | |
+
+`source()` is the library's own error, so you can downcast to it:
+
+```rust
+use std::error::Error as _;
+use rupa::{DecodeReason, ResultError};
+
+if let Some(ResultError::Decode(d)) = e.downcast_ref::<ResultError>() {
+    if let DecodeReason::Json(_) = d.reason() {
+        let json = d.source().and_then(|s| s.downcast_ref::<serde_json::Error>());
+    }
+}
+```
+
+In your own `ScalarColumn` implementation, refuse a value with
+`DecodeError::other(parse_error)` so callers get the same; use
+`DecodeError::new("..")` only when no error type describes the problem.
+
+**Values stay out of the messages where possible.** A type mismatch names
+only the types; it doesn't copy the value with `Debug`. Error messages are
+often logged, and the value might be a password hash or personal data.
+Range errors do print the number that didn't fit (an integer in
+`OutOfRange`, a decimal in `DecimalError`), and a parser's own error may
+quote what it parsed.
 
 Errors in a [stream](Queries#streaming) keep the driver's typed error too:
 a division by zero on row three of a PostgreSQL stream is a `PgError::Db`
@@ -81,6 +125,25 @@ with its SQLSTATE, the same error the buffered path returns.
 A [`#[loaded]`](Queries#loaded-relations-loaded) `Option<M>` field that
 finds more than one row for its parent fails with
 `ResultError::Load(LoadError::TooManyChildren)`.
+
+## Connection and configuration errors
+
+Turning a `DbConfig` into a pool (`rupa::connect`, or a driver's
+`connect`) fails with a `ConnectError`, and each cause is its own variant:
+
+| variant | cause |
+|---|---|
+| `UnknownDriver { name, available }` | `driver = ".."` names no registered driver |
+| `UnknownScheme { scheme, available }` / `MissingScheme { url }` | no driver accepts the URL's scheme, or the URL has none |
+| `SchemeNotAccepted { driver, scheme, accepted }` | the configured driver doesn't take that scheme |
+| `InvalidUrl(_)` | the driver's URL parser refused the URL; its error is `source()` |
+| `InvalidOption { key, message }` / `InvalidOptionValue { key, source }` | a pool setting or driver option is unknown or invalid; where a parser refused the value, its error is the source |
+| `Connect(_)` | the first connection failed, as a `DatabaseError` with its `ErrorKind` |
+
+The configuration parsers return typed errors of their own, which become
+those sources: `DurationError` (`busy_timeout = "2 parsecs"`),
+`DriverOptionsError` and `SqliteUrlError`. `MissingScheme` and
+`SqliteUrlError::NotSqlite` quote the URL with its password redacted.
 
 ## Refusals before IO
 
@@ -132,7 +195,10 @@ and `TxError` still compare with `==`.
   You don't keep a table of SQLSTATEs per database.
 - **No information is thrown away.** Errors keep their `source()` chain and
   the driver's original error. RUPA never turns a typed error into a string
-  variant.
+  variant. Where an error must stay `Clone` while holding a library error
+  that isn't, it keeps it in `rupa::error::Shared<E>`, an `Arc` that is
+  deliberately not an error itself, so `source()` returns the library's
+  error and `downcast_ref` finds it.
 - **Retry decisions are explicit.** `is_retryable()` is true only for
   conflicts, where running the transaction again may succeed. A constraint
   violation will fail again, so it isn't retryable.

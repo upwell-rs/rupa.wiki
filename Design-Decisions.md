@@ -285,13 +285,15 @@ consistent state.
 ## Typed errors, never strings
 
 **Decision.** Errors carry structure: `ErrorKind` trees, `#[source]` chains,
-structured `RowError` variants, the driver's own error. A typed error is
+structured `RowError` variants and `DecodeError` reasons, the driver's own
+error, and a parser's or library's own error as the `source()` (#204). A typed error is
 never flattened into a `String` variant. Growing enums are
 `#[non_exhaustive]`.
 
 **Why.** Callers need to branch on causes (unique violation, deadlock,
-timeout) portably. Logs need the full chain. And decode errors never include
-the value, because values can be secrets.
+timeout) portably. Logs need the full chain, and code needs to downcast to
+the library's error rather than parse a message. And a type mismatch never
+copies the value into the error, because values can be secrets.
 
 ---
 
