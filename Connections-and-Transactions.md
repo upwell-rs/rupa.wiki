@@ -19,8 +19,18 @@ let open = select::<User>().all().execute(&tx).await?;      // async engine
 ```
 
 The connection decides whether you `.await`. Sync engines complete
-immediately (`Engine::Completion = Immediate`), async engines return a future
+immediately (`Engine::Mode = Immediate`), async engines return a future
 (`Awaited`). The query and the method name stay the same.
+
+`execute` is the prelude trait `Execute`, so `use rupa::prelude::*` (or
+`use rupa::Execute as _`) brings it into scope. Behind it, a buffered query
+runs through the mode trait's `Executor::run`: on a concrete async executor
+that is the executor's own future, not a boxed one, and a pool checks a
+connection out once per query, so a `Paged` page and its fallback count, or
+a model and its [`#[loaded]`](Queries#loaded-relations-loaded) statements,
+run on the same connection. The erased `Database` still checks out once
+per statement (#242). A streamed query returns the `Iterator` or `Stream`
+itself.
 
 ## Pools
 
