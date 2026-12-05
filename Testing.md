@@ -2,7 +2,8 @@
 
 Because queries are values and repositories are traits, most data-access code
 can be tested without a database server. There are three levels, from
-fastest to most realistic.
+fastest to most realistic. [Guide: Testing](Guide-Testing) puts them
+together for a whole application.
 
 ## 1. Test the query, not the database
 

@@ -1,5 +1,8 @@
 # Connections and Transactions
 
+The API reference. Which tool prevents which race is in
+[Guide: Transactions and Consistency](Guide-Transactions-and-Consistency).
+
 ## One abstraction: `Connection`
 
 Everything a statement can run on is a `Connection`:

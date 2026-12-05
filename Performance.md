@@ -1,5 +1,8 @@
 # Performance
 
+The measurements and the internals. For what to do in your own code, see
+[Guide: Performance](Guide-Performance).
+
 ## The short version
 
 - **For a networked database, RUPA's overhead is noise.** A PostgreSQL round

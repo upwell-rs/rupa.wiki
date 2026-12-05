@@ -53,6 +53,12 @@ thiserror = "2"
 `sqlite` is the synchronous rusqlite driver; see
 [Backends and Drivers](Backends-and-Drivers) for the others.
 
+> This guide uses read models, `Paged` totals and `#[loaded]` fields, which
+> are on `release/stable-api` and ship in the pre-release after `pre.4`.
+> Until then, depend on the branch:
+> `rupa = { git = "https://github.com/upwell-rs/rupa", branch = "release/stable-api", features = [..] }`,
+> and the same for `rupa-build`.
+
 ## 2. The first migration
 
 The schema lives in migrations you write and commit; rupa never diffs your

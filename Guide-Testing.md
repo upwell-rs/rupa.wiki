@@ -33,7 +33,8 @@ fn repository_statements_render() {
 }
 ```
 
-Name the dialects when a repository uses functions only some dialects
+`verify!` is on `release/stable-api` and ships in the pre-release after
+`pre.4`. Name the dialects when a repository uses functions only some dialects
 have: `rupa::verify!(db::Notes; dialects = [rupa::Postgres, rupa::Sqlite])`.
 This one test catches a statement your production dialect refuses before
 its first call in production does.

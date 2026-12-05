@@ -60,14 +60,18 @@ Requires Rust 1.100 or newer. Licensed MIT or Apache-2.0.
 | If you want to… | read |
 |---|---|
 | try it in five minutes | [Getting Started](Getting-Started) |
+| build a real application, step by step | [Guide: Building an App](Guide-Building-an-App) |
+| test without a database server | [Guide: Testing](Guide-Testing) |
+| keep data correct under concurrent requests | [Guide: Transactions and Consistency](Guide-Transactions-and-Consistency) |
+| keep requests fast | [Guide: Performance](Guide-Performance) |
 | map structs to tables | [Entities and Tables](Entities-and-Tables) |
-| build and run queries | [Queries](Queries) |
+| read exactly what a screen needs, with relations | [Read Models](Read-Models) |
 | declare a data-access layer | [Repositories](Repositories) |
+| build and run queries | [Queries](Queries), then [filters](Filtering-and-Expressions), [joins](Joins), [aggregates](Aggregates-and-Grouping), [subqueries](Subqueries), [pages](Pagination), [streams](Streaming), [writes](Writes), [raw SQL](Raw-SQL) and [DSL functions](DSL-Functions) |
+| pick a driver and feature set | [Backends and Drivers](Backends-and-Drivers), and a page per driver: [tokio-postgres](Driver-tokio-postgres), [postgres](Driver-postgres), [rusqlite](Driver-rusqlite), [mysql](Driver-mysql), [sqlx](Driver-sqlx), [memory](Driver-memory) |
 | use transactions, pools, locks and RLS | [Connections and Transactions](Connections-and-Transactions) |
 | handle database errors without matching SQLSTATEs | [Error Handling](Error-Handling) |
-| test without a database server | [Testing](Testing) |
 | evolve a schema safely in production | [Migrations](Migrations) |
-| pick a driver and feature set | [Backends and Drivers](Backends-and-Drivers) |
 | understand why RUPA is built this way | [Design Decisions](Design-Decisions) |
 | see how a query flows through the crates | [Architecture](Architecture) |
 | know what it costs at runtime | [Performance](Performance) |
@@ -84,6 +88,9 @@ the code and are versioned with it:
   and [`docs/migrations-runbooks.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/migrations-runbooks.md):
   the full migration guide and operator runbooks.
 - [`docs/upserts.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/upserts.md),
+  [`docs/aggregates.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/aggregates.md),
+  [`docs/filters.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/filters.md),
+  [`docs/subqueries.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/subqueries.md),
   [`docs/benchmarks.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/benchmarks.md),
   [`docs/design/`](https://github.com/upwell-rs/rupa/tree/release/stable-api/docs/design).
 - The runnable [examples](https://github.com/upwell-rs/rupa/tree/release/stable-api/crates/rupa/examples).

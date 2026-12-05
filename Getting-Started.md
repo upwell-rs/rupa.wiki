@@ -8,7 +8,7 @@ type and the URL change.
 
 ```toml
 [dependencies]
-rupa = { version = "0.1.0-pre.3", features = ["sqlite"] }
+rupa = { version = "0.1.0-pre.4", features = ["sqlite"] }
 ```
 
 Each driver is a cargo feature. `sqlite` is the synchronous rusqlite driver
@@ -153,7 +153,7 @@ Switch the driver feature and add `async` to the methods. Nothing else
 changes:
 
 ```toml
-rupa = { version = "0.1.0-pre.3", features = ["postgres"] }
+rupa = { version = "0.1.0-pre.4", features = ["postgres"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
@@ -177,5 +177,9 @@ with no runtime and no adapter, which makes it easy to unit test.
 
 - [Entities and Tables](Entities-and-Tables) for composite keys, JSON
   columns, bounded strings, decimals and foreign keys.
-- [Queries](Queries) for joins, upserts, streaming and custom DSL functions.
-- [Testing](Testing) for running repositories without a database server.
+- [Queries](Queries) for filters, joins, aggregates, pages, streaming, writes
+  and DSL functions.
+- [Guide: Building an App](Guide-Building-an-App) for the shape of a real
+  application: a `db` crate with migrations, services, transactions.
+- [Guide: Testing](Guide-Testing) for running repositories without a
+  database server.
