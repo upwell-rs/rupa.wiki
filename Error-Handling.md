@@ -105,6 +105,26 @@ errors on the query:
 | `TxError::AlreadyOpen` | a second top-level transaction on one connection |
 | `TxError::Poisoned` | a connection whose transaction state became unknown (a cancelled `COMMIT`) |
 | `TxError::LockTimeoutTooLong` | an advisory-lock timeout above PostgreSQL's limit |
+| `ResultError::Unbound` | a statement built once run with fewer values than it has slots (hand-written `StaticQuery` code; repositories always bind them all) |
+| `RenderError::Dsl(DslError::Unsupported { .. })` | a DSL function that has no lowering for the dialect; [`rupa::verify!`](Repositories#check-them-in-a-test-rupaverify) finds these in a test |
+
+## Comparing errors in tests
+
+Most error types are `Clone` but not `PartialEq`, because they can hold
+another library's error (a parser's, the driver's). That includes
+`ResultError`, `DecodeError`, `DslError` and `RenderError`. Match on the
+variant instead of comparing with `assert_eq!`:
+
+```rust
+assert!(matches!(
+    query.ensure_runnable(),
+    Err(ResultError::Load(LoadError::Streamed))
+));
+assert!(matches!(err, RenderError::Subquery { refusal: SubqueryRefusal::ScalarRows, .. }));
+```
+
+Small, value-only enums such as `ErrorKind`, `SubqueryRefusal`, `LoadError`
+and `TxError` still compare with `==`.
 
 ## Why typed errors
 

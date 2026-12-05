@@ -6,9 +6,11 @@
   trip costs hundreds of microseconds. RUPA's own work per query (building,
   rendering from cache, binding, decoding) costs around one or two
   microseconds.
-- **For SQLite, RUPA is close to the driver.** A cached lookup by id through
-  a repository on in-memory SQLite takes about 1.3–2 µs end to end, and the
-  repository layer adds about 60–70 ns over the raw executor.
+- **For SQLite, RUPA is close to the driver.** A lookup by id through a
+  repository on in-memory SQLite takes about 1.1 µs end to end and
+  allocates 8 times. A repository method builds its statement once and only
+  binds each call's values, so it is faster than building the same query
+  and running it on the executor yourself.
 - **The things that cost more are opt-in and measured:** type erasure
   (`dynamic`), `dyn` repositories, and the in-memory test backend.
 - **Allocation counts are pinned in CI.** A change that adds an allocation to
@@ -30,16 +32,17 @@ the struct. We get as close to that as we can, without sacrificing:
   be slow because of a scan, lock contention, an extra round trip or SQL
   that defeats an index.
 
-Where we stand today, for a repository `by_id` on SQLite: **13 allocations
-against about 2** for hand-written rusqlite. The gaps are tracked:
+Where we stand today, for a repository `by_id` on SQLite: **8 allocations
+against about 2** for hand-written rusqlite (the two decoded `String`s). It
+was 13 before #36. The gaps and what closes them:
 
-| gap | removed by |
+| gap | status |
 |---|---|
-| the statement is rebuilt on every call | #36: one static statement per method |
-| the SQL is found through the shape cache | #36: a per-dialect slot; a bitmask table for optional filters (#25) |
-| text parameters are copied | #36: borrowed binding |
-| rows are buffered before decoding | #166: run and decode in one executor call |
-| one boxed future per async call | #166 and #174 |
+| the statement is rebuilt on every call | **closed** by #36: one static statement per method |
+| the SQL is found through the shape cache | **closed** by #36: a per-dialect slot; a bitmask table for optional filters (#25) is still open |
+| text parameters are copied | **closed** by #36 on rusqlite, postgres and tokio-postgres: borrowed binding; mysql and sqlx follow (#258) |
+| rows are buffered before decoding | #166 added the seam (`Executor::run`); a driver's own `run` that decodes in place is an additive follow-up |
+| one boxed future per async call | **closed** on the static path by #166; `Arc<dyn Trait>` still boxes one (#174) |
 
 #201 adds the hand-written baselines to `rupa-bench` and, once these land,
 makes CI fail when the typed SQLite path allocates more than the baseline.
@@ -59,29 +62,62 @@ full tables and methods are in
 | render a lookup by id, uncached | ~260–390 ns | per dialect |
 | render through the render cache | ~130–190 ns | 2× faster for lookups, 2.6–4× for a filtered page |
 | render a filtered, paged select (cached) | ~270–350 ns | uncached: 0.9–1.8 µs |
-| SQLite `get_by_id`: executor / repository / repository over `Database` | 1.33 / 1.41 / 1.65 µs | macOS, Apple silicon |
+| SQLite `get_by_id`: executor / repository / repository over `Database` | 1.33 / 1.41 / 1.65 µs | macOS, Apple silicon, before #36 |
+| SQLite sync repository `by_id` / two `&str` params | 1.11 / 1.38 µs | Linux; 1.64 / 2.09 µs before #36 (−33%, −34%) |
+| SQLite `Arc<dyn Trait>` `by_id`: over the pool / over `Database` | 1.56 / 1.81 µs | Linux; 2.00 / 2.45 µs before #36 |
 | pool checkout + return: `SqlitePool` / `Database` | 143 / 197 ns | typed pool: 0 allocations |
 | `begin` + `rollback` on a pool | ~0.85–1.0 µs | SQLite |
 | PostgreSQL `get_by_id` (Docker Desktop) | ~390–500 µs | the round trip dominates |
 
 What this means in practice:
 
-- **Repositories are close to free.** A concrete repository adds about 60–70
-  ns over calling the executor directly, and zero allocations.
+- **Repositories cost less than the queries they replace.** A repository
+  read built once (see below) skips building, rendering and copying values,
+  so it beats a builder query run on the same executor: 8 allocations
+  against 13 for a SQLite lookup by id.
 - **`Arc<dyn Trait>` costs one allocation per call** (the boxed future), and
   about the same time as an allocation.
-- **The erased `Database` costs about 0.25–0.6 µs and 2 allocations per
-  call** (checkout, boxing, dynamic dispatch). Use the typed pool unless you
-  really choose the database at run time.
+- **The erased `Database` costs about 0.25–0.6 µs and one or two
+  allocations per call** (the erased checkout, dynamic dispatch). It passes
+  a repository's borrowed values on to the driver, so it copies nothing
+  more. Use the typed pool unless you really choose the database at run
+  time.
 - **Large multi-row inserts gain little from the render cache.** Copying
-  their bound values costs as much as rendering. #36 (borrowed binding)
-  addresses this.
+  their bound values costs as much as rendering, and writes are still built
+  per call. Write shapes that borrow their values need lifetime parameters
+  (#87).
 
 ## Why it's fast
 
+### Statements built once
+
+A repository method whose statement doesn't depend on its values keeps it
+in a `static`, built on the first call and rendered once per dialect (#36).
+Each later call borrows its arguments as `ValueRef`s and binds them: no IR
+is built, no render cache is consulted, and no value is copied on rusqlite,
+postgres and tokio-postgres. See
+[Repositories](Repositories#statements-built-once) for which methods
+qualify. Allocations per call, before and after:
+
+| case | before | after |
+|---|---|---|
+| SQLite sync repository `by_id` | 13 | 8 |
+| SQLite sync repository `by_name(&str)` | 13 | 6 |
+| SQLite sync repository, two `&str` params | 20 | 8 |
+| SQLite `Arc<dyn Trait>` `by_id`, over the pool | 14 | 9 |
+| SQLite `Arc<dyn Trait>` `by_id`, over `Database` | 15 | 10 |
+| memory backend, concrete repository `by_id` | 15 | 14 |
+
+What remains on SQLite is the driver's: the row, the decoded `String`s and
+the result. Two text parameters now cost what one integer does. The memory
+backend, mysql and sqlx save less for now: they bind the values into a copy
+of the statement (#258).
+
 ### Rendered SQL is cached by shape
 
-Repeated queries differ only in their values. RUPA hashes the statement's
+Builder queries, and repository methods built per call, are assembled at
+run time and have no compile-time identity. Repeated queries differ only in
+their values, so RUPA hashes the statement's
 **shape** (node kinds, identifiers by `&'static str` address, one placeholder
 token per value), and caches the SQL text plus a binding plan in a sharded,
 process-wide LRU (16 shards, 1024 shapes). Values never enter the cache.
@@ -102,10 +138,12 @@ repository methods return unboxed futures. Only `dyn` calls box.
 
 ### Borrowing instead of copying
 
-`&str` and tuple keys borrow. rusqlite binds text and blobs without copying.
-SQL text is shared as `Arc<str>` between the render cache and the statement
-caches. A SQLite repository lookup allocates 13 times in total (build,
-render, bind, decode); the counts are pinned exactly in `tests/allocs.rs`.
+`&str` and tuple keys borrow, and a repository method built once binds its
+arguments as borrowed `ValueRef`s. rusqlite and the PostgreSQL drivers bind
+text and blobs without copying. SQL text is shared as `Arc<str>` between the
+render cache, the statements built once and the prepared-statement caches.
+A SQLite repository lookup allocates 8 times in total (13 before #36); the
+counts are pinned exactly in `tests/allocs.rs`.
 
 ### Streaming instead of buffering
 
@@ -137,13 +175,15 @@ native server on Linux.
 
 ## What RUPA doesn't optimise (yet)
 
-- **#36: compile statements once, then only bind.** Repository statements
-  would be rendered once and only bound afterwards, with borrowed values.
-  This is planned for 0.1.
+- **#258: borrowed binding on mysql and sqlx.** They run statements built
+  once through the default `execute_bound`, which copies the statement with
+  the values in place.
+- **Decoding in place.** `Executor::run` (#166) lets a driver decode rows
+  straight from its live result. No driver does that yet, so rows are
+  still buffered before decoding.
+- **#25: optional filters as static statements.** A method whose
+  `filter = $filter` shapes the statement is built per call.
 - **#174: an allocation-free `RepoFuture`.**
-- **#166: `Executor::run`**, to remove the boxed future from
-  `query.execute` on async engines, and to decode rows in place instead of
-  buffering them first.
 - **#201: hand-written baselines** in the benchmarks, so the distance to
   zero-cost is measured.
 - **#127: broader measurement:** instruction counts, memory footprint,

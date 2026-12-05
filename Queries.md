@@ -777,7 +777,41 @@ select::<Profile>().filter(same_name_ci(Profile::NAME, "ADA"))
 Arguments stay bound parameters. Function names are checked against the
 target dialect's built-ins. Schema-qualified user functions such as
 `billing.total(a, b)` are allowed. To run on the in-memory backend a
-function also needs a memory evaluator; without one it fails on `MemoryDb`.
+function also needs a memory evaluator (`eval = ..`); without one it fails
+on `MemoryDb`.
+
+**A lowering never sees a bound value.** A statement is rendered once per
+dialect and bound many times (see
+[statements built once](Repositories#statements-built-once)), so how a call
+lowers can't depend on the values it runs with. An `Expr<T>` parameter is
+an expression: the lowering sees whether it is a column, a parameter or a
+constant, never the value bound to it. A parameter of any other type
+(`&str`, `&[u8]`, or a column type such as `i64` or `String`) is a
+**constant** of the statement, which the lowering reads as its Rust value:
+
+```rust
+#[rupa::dsl::function(eval = eval_ends_with)]
+fn ends_with(s: Expr<String>, suffix: &str) -> Expr<bool> {
+    Expr::raw_op("LIKE", s, Expr::<String>::constant(format!("%{suffix}")))
+}
+
+select::<User>().filter(ends_with(User::EMAIL, ".org"))
+
+#[query(filter = ends_with(email, ".io"), order_by = id)]
+fn dot_io() -> Vec<User>;
+```
+
+- `Expr::constant(value)` makes a constant inside a lowering, such as the
+  pattern above or a JSON path prefix. It is part of the statement, and is
+  still bound as a parameter, never written into the SQL text.
+- A constant argument given as a `$param` in a repository method
+  (`ends_with(email, $suffix)`) makes that method build its statement per
+  call, since the statement then depends on the value.
+- A parameter that is neither an `Expr<T>` nor a constant type doesn't
+  compile ("`PathBuf` can't be a parameter of a DSL function").
+- Functions defined without the macro build their definition with
+  `DslFnDef::new(name, lower)` and `.with_eval(eval)`; it is
+  `#[non_exhaustive]` and can't be written as a struct literal.
 
 ## Streaming
 

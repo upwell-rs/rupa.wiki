@@ -57,6 +57,30 @@ sound: values never influence the SQL text, so the text can be shared.
 
 ---
 
+## Statements are built once; a lowering never sees a bound value
+
+**Decision.** A repository method whose statement doesn't depend on its
+values builds it once, renders it once per dialect, and binds each call's
+arguments borrowed (#36). For that to be sound, how a statement renders
+can't depend on the values bound to it, so the IR keeps bound values out of
+reach: a call's value is a *slot* (`ExprNode::Param(slot)`), not a value. A
+DSL function's lowering sees the dialect, its arguments' types, and whether
+each argument is a column, a parameter or a constant. It never sees a bound
+value, and there is no run-time check to forget, because there is nothing
+to inspect. What a lowering may read are **constants**: a `#[dsl::function]`
+parameter that isn't an `Expr<T>` (such as `suffix: &str`), or a value it
+makes with `Expr::constant`. Constants are part of the statement and are
+still bound as parameters.
+
+**Why.** A lowering that branched on a value ("skip this filter for a
+sentinel") would make one statement render differently per call, which
+rules out rendering it once. Choices like that belong in Rust before the
+query is built, or in an `Option` filter. `DslFnDef` is `#[non_exhaustive]`,
+so an opt-in for functions that must see values (rendered per call) can be
+added later without a breaking change, if a real need appears.
+
+---
+
 ## Opt-in capabilities
 
 **Decision.** `#[derive(Entity)]` gives reads only. Looking up by id,
@@ -189,8 +213,8 @@ otherwise write. Two limits keep it honest:
   indexes usable, and batched relation loading instead of N+1 queries.
 
 This is also why RUPA doesn't build SQL in the type system the way Diesel's
-query types do. Once statements are compiled once per method (#36), the
-steady state is the same: no lookup per call. Building SQL at compile time
+query types do. With repository statements built once per method (#36),
+the steady state is the same: no lookup per call. Building SQL at compile time
 would save only the first render, at the cost of a second renderer, a type
 per column and exactly the usability above. Types are used for correctness
 instead (#94). The full principles are in
@@ -274,9 +298,10 @@ the value, because values can be secrets.
 ## Borrowing is a first-class concern
 
 **Decision.** APIs accept borrowed forms wherever the data allows: `&str`
-keys for `String` ids, `(i64, &str)` for composite keys, borrowed text and
-blob binding in drivers, `Arc<str>` SQL text shared with prepared-statement
-caches. Allocation counts per call are **pinned in CI**, so an added
+keys for `String` ids, `(i64, &str)` for composite keys, repository
+arguments bound as borrowed `ValueRef`s into statements built once, borrowed
+text and blob binding in drivers, `Arc<str>` SQL text shared with
+prepared-statement caches. Allocation counts per call are **pinned in CI**, so an added
 allocation fails the build.
 
 **Why.** An ORM sits on the hot path of every request. Small per-call costs

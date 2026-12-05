@@ -19,6 +19,19 @@ assert_eq!(sql.params.len(), 1);
 
 This is useful for custom DSL functions and dialect-specific behaviour.
 
+Repository methods whose statement is
+[built once](Repositories#statements-built-once) render it on their first
+call. `rupa::verify!` renders all of them for every SQL dialect in one test,
+so a statement a dialect can't run fails here instead of on its first call
+in production:
+
+```rust
+#[test]
+fn repository_statements_render() {
+    rupa::verify!(Accounts, Notes);
+}
+```
+
 ## 2. Run the real repository on in-memory SQLite (recommended)
 
 In-memory SQLite is a real SQL engine. It starts in microseconds and needs no

@@ -157,6 +157,82 @@ the trait**. On the concrete `AccountsRepo<C>`, the same methods are inherent
 and return unboxed futures, so code that doesn't need `dyn` pays nothing.
 #174 is working on removing the remaining allocation.
 
+## Statements built once
+
+Most repository methods run the same statement on every call; only the
+values change. For such a method, `#[repository]` keeps the statement in a
+`static` beside the trait. It is built on the first call, rendered once per
+dialect, and every later call only binds its arguments, **borrowed**: no
+query is built, no SQL is looked up, and a `&str` argument is not copied
+into an owned value.
+
+```rust
+#[repository]
+pub trait Users {
+    #[query(get)]
+    fn by_id(&self, id: i64) -> Result<Option<User>, rupa::DatabaseError>;      // built once
+
+    #[query(filter = email == $email)]
+    fn by_email(&self, email: &str) -> Result<Option<User>, rupa::DatabaseError>; // built once
+
+    #[query(filter = $filter, order_by = id)]
+    fn search(&self, filter: &UserFilter) -> Result<Vec<User>, rupa::DatabaseError>; // built per call
+}
+```
+
+A method is **built per call** instead, as any builder query is, when its
+statement depends on its values:
+
+- a `$param` that shapes the statement: a whole condition
+  (`filter = $filter`), an `in` list (`id in $ids`), an argument of a DSL
+  function (`rupa::dsl::ilike(email, $p)`), `limit = $n`, `offset = $n`,
+  `page`, `after` or `batches`;
+- writes (`insert`, `update`, `delete`, `upsert`), streams, and `Paged` or
+  `CursorPage` results;
+- generic methods, and parameter or result types a `static` can't name.
+
+A literal limit (`limit = 20`) or a literal argument to a DSL function's
+[constant parameter](Queries#custom-dsl-functions) (`ends_with(email, ".io")`)
+keeps the method built once. A `get` lookup
+borrows its key, and a key too long for its `VarChar<N>` id is still refused
+with `ResultError::Key` before anything is sent. A model with
+[`#[loaded]` fields](Queries#loaded-relations-loaded) is built once too;
+each call puts its values into the statement and runs its loads and its
+snapshot as any query does.
+
+Where the values go depends on the driver. rusqlite, postgres and
+tokio-postgres bind the borrowed values directly, through their
+prepared-statement caches. mysql, sqlx and the memory backend copy the
+statement with the values in place for now (#258). The erased `Database`
+and `BoxExecutor` hand the borrowed values on to the driver they wrap.
+[Performance](Performance#statements-built-once) has the numbers.
+
+### Check them in a test: `rupa::verify!`
+
+A statement built once is rendered on its first call, so a statement a
+dialect can't render (a DSL function it doesn't have, say) would only fail
+then. `rupa::verify!` builds and renders every statement built once of the
+repositories you name, for PostgreSQL, MySQL and SQLite, and fails the test
+with each method and dialect that can't run and why:
+
+```rust
+#[test]
+fn repository_statements_render() {
+    rupa::verify!(Users, Books);
+    rupa::verify!(Reports; dialects = [rupa::Postgres, rupa::Sqlite]);   // only these
+}
+```
+
+Name the dialects when a repository uses functions only some dialects
+have. Methods built per call aren't covered; test them as any query.
+
+The building blocks are public in `rupa::core::prepared` for code outside
+a repository: `StaticQuery<R>` (a query built once from a `fn`),
+`Placeholder<A>` (slot `n`, standing where an argument of type `A` would,
+so the statement type-checks as if built with it), `Prepared` (one
+dialect's rendering) and `Bound` (a statement with one call's values),
+which a driver runs through `Executor::execute_bound`.
+
 ## Transactions
 
 A repository can open a transaction and stay the same repository:
