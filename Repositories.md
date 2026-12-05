@@ -73,6 +73,7 @@ The macro doesn't hide anything that matters. You decide:
 | `upsert, on = (a, b), update = c` / `do_nothing` / `on_constraint = ".."` | an atomic upsert, see [Queries → Upserts](Queries#upserts) |
 | `returning` | return the stored row(s) of a write (not on MySQL) |
 | `sql = ".."` | hand-written SQL with `$param` placeholders, still bound |
+| `snapshot = false` / `snapshot = true` | whether a model's [`#[loaded]` fields](Queries#loaded-relations-loaded) load in one read-only snapshot outside a transaction (default: the model's `#[model(snapshot = ..)]`, which defaults to `true`). Only for a query of a model's rows. |
 
 The **return type picks the terminal**:
 
@@ -87,7 +88,7 @@ The **return type picks the terminal**:
 | `Upserted` | `Inserted`, `Updated` or `Skipped` for one upserted row |
 | `Paged<T>` | one page and the total over every page |
 | `CursorPage<T>` | a keyset page and the cursor of the next one |
-| a `#[derive(Model)]` struct (in `Vec`, `Option`, `Paged`, `CursorPage` or alone) | its columns, joins and aggregates, as `select::<M>()` reads them; grouped when it has aggregate fields. Paths such as `customer::name` walk its joins; see [Queries → Models](Queries#models). |
+| a `#[derive(Model)]` struct (in `Vec`, `Option`, `Paged`, `CursorPage` or alone) | its columns, joins and aggregates, as `select::<M>()` reads them, then its `#[loaded]` fields; grouped when it has aggregate fields. Paths such as `customer::name` walk its joins; see [Queries → Models](Queries#models). |
 | `impl Iterator<Item = Result<T, E>>` / `impl Stream<..>` | a lazy stream of rows, `Vec<T>` batches or `Batch<N, T>`s; see [Streaming methods](#streaming-methods) |
 
 ## Streaming methods
@@ -127,6 +128,9 @@ let mut rows = repo.of_kind("signup").await?;    // the statement has run
 - **Through the trait,** a streamed method returns a boxed `RepoStream`
   (or `RepoIter`) so the trait stays dyn-compatible. `{Trait}Repo<C>`'s own
   method of the same name returns the unboxed stream.
+- **Not for loaded models yet.** A stream of a model with `#[loaded]`
+  fields fails with `LoadError::Streamed` before anything is sent; return a
+  `Vec`, `Paged` or `CursorPage` until streaming them lands (M5 of #214).
 - **One limit is real.** An async repository over a *sync* connection can't
   stream through `dyn`, because rusqlite's cursors can't move between
   threads. It fails with `TxError::CannotStream`. The unboxed method, or a

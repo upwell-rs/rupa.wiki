@@ -31,7 +31,7 @@ or evaluate it in memory in a test.
 | `select::<E>()…count()` | `i64`, the number of matching rows (of groups, on a grouped select) |
 | `get::<E>(&id)` | `Option<E>`, by primary key (needs the `get` [capability](Entities-and-Tables#entity-capabilities)) |
 | `select::<E>()…page(p).all()` / `.paged()` / `.after(c).limit(n).cursor_page()` | a page, a page with its total, or a keyset page, see [Pagination](#pagination) |
-| `select::<M>()…all()` | `Vec<M>` for a `#[derive(Model)]` struct: its columns, joins and aggregates in one `SELECT`, see [Models](#models) |
+| `select::<M>()…all()` | `Vec<M>` for a `#[derive(Model)]` struct: its columns, joins and aggregates in one `SELECT`, and its `#[loaded]` relations after it, see [Models](#models) |
 | `select::<E>()…streamed()` / `.batches(n)` / `.batched::<N>()` | a lazy row stream, see [Streaming](#streaming) |
 
 `filter` can be called several times; the conditions are joined with `AND`.
@@ -157,15 +157,17 @@ Rows decode into tuples, where a left-joined side becomes `Option`. To pick
 exactly the columns a screen needs, or to nest one row inside another,
 declare a [model](#models) instead.
 
-Up to 16 sources can be joined. Loading one-to-many relations into nested
-collections (`Vec<Book>` per author) is #24, planned for 0.1.
+Up to 16 sources can be joined. A join is to-one. To read one-to-many
+relations into nested collections (`Vec<Book>` per author), give a model a
+[`#[loaded]` field](#loaded-relations-loaded).
 
 ## Models
 
 **An `Entity` is a table you work with; a `Model` is what you read.** An
 entity holds every column of its table and is what you insert, update and
 get by id. A `#[derive(Model)]` struct is the shape of one read: each field
-is a column, a joined row or an aggregate, all read in one `SELECT`. Every
+is a column, a joined row or an aggregate, all read in one `SELECT`, or a
+[loaded relation](#loaded-relations-loaded), read right after it. Every
 entity is the trivial model (all its own columns), so `select::<User>()` is
 unchanged.
 
@@ -214,6 +216,9 @@ let rows: Vec<Summary> = select::<Summary>()
   compile.
 - **Aggregate fields** (`#[count]`, `#[sum(..)]`, ..) make the model one row
   per group, see [Aggregates](#aggregates).
+- **Loaded fields** (`#[loaded]`) fill a `Vec<M>` or `Option<M>` with the
+  rows that refer to the row, see
+  [Loaded relations](#loaded-relations-loaded).
 
 A join can be on a condition. A plain name in it is a column of the base, a
 path that starts with an alias or a joined field's name walks the model's
@@ -272,6 +277,114 @@ A model's rows count and exist like an entity's:
 `#[query]` with those results has no row type to read the model from, so it
 names it: `#[query(entity = Summary, count, ..)]`. Models page like rows
 too (`Paged<Summary>`, `CursorPage<Summary>`), see [Pagination](#pagination).
+
+### Loaded relations: `#[loaded]`
+
+A join reads one row per row. For the rows that *refer to* a row (an
+author's posts, a post's comments), mark a field `#[loaded]`:
+
+```rust
+#[derive(Debug, Model)]
+#[model(entity = Post)]
+pub struct PostView {
+    id: i64,
+    title: String,
+    #[loaded(order_by = id desc)]
+    comments: Vec<Comment>,                          // Comment::post_id references Post
+}
+
+#[derive(Debug, Model)]
+#[model(entity = User)]
+pub struct Author {
+    id: i64,
+    name: String,
+    #[loaded(via = Post::author, order_by = id desc, limit = 2)]
+    latest: Vec<PostView>,                           // a model, with its own #[loaded] field
+    #[loaded(via = Post::editor, filter = title != "draft")]
+    edits: Vec<Post>,
+    #[loaded]
+    profile: Option<Profile>,                        // at most one row refers to the user
+}
+
+#[query(order_by = id)]
+fn authors() -> Vec<Author>;
+
+let all: Vec<Author> = authors().execute(&db)?;
+let one: Option<Author> = select::<Author>().filter(|a| a.id.eq(7)).optional().execute(&db)?;
+```
+
+- **Two shapes.** `Vec<M>` holds every row of `M` that refers to the row
+  (to-many). `Option<M>` holds the one that does (a reverse to-one); more
+  than one fails with `LoadError::TooManyChildren`. `M` is an entity or a
+  model, and a model's own `#[loaded]` fields load too, a level at a time.
+- **The link is a declared relation.** The child must reference the base
+  (`#[column(references = ..)]` or a composite `foreign_key(..)`). When it
+  references the base more than one way, name the relation:
+  `via = Post::author`. Nothing is matched by name.
+- **Arguments.** `filter = <condition>` over the child's fields,
+  `order_by = key [asc|desc]` (repeatable) and `limit = n`, the first `n`
+  rows per parent. The filter takes no `$param`: the child's statement is
+  built once, without the query's arguments.
+- **Order.** Children come back ordered by the relation's key, then the
+  field's `order_by`, then their own primary key, so the order is always
+  deterministic. A row without children gets an empty `Vec` or `None`.
+- **Paging applies to the base rows.** `Paged<Author>` and
+  `CursorPage<Author>` page authors, and each author on the page gets its
+  posts.
+
+**How it runs.** The base rows come from one `SELECT`. Then each
+`#[loaded]` field, per nesting level, runs one more statement:
+`WHERE fk IN (..)` over the distinct keys of the rows read, or a row-value
+`(a, b) IN ((..), (..))` for a composite key. Keys are chunked under the
+dialect's parameter limit (32 766 on SQLite, 65 535 on PostgreSQL and
+MySQL), so a very large result takes a few statements per field instead of
+failing. There is never one statement per row (no N+1).
+
+**One snapshot, one connection.** The statements run on one connection,
+including on a pool (one checkout). Outside a transaction they also run in
+one **read-only snapshot transaction**, so a write committed between them
+is never half seen:
+
+| backend | begins |
+|---|---|
+| PostgreSQL | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` |
+| MySQL | `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`, then `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` |
+| SQLite | a deferred `BEGIN`, whose first read takes the snapshot |
+
+On MySQL the isolation level applies to that transaction only, whatever the
+session's level, because `WITH CONSISTENT SNAPSHOT` is only a snapshot
+under `REPEATABLE READ`. The same access mode is available to your own
+transactions as `TxOptions::default().snapshot()`.
+
+- **Inside your transaction** the statements simply run in it: no nested
+  transaction, no savepoint, and your isolation level applies.
+- **Opting out.** `#[model(snapshot = false)]`, `#[query(snapshot = false)]`
+  or `.snapshot(false)` on the query turn the snapshot off. The query's
+  choice wins over the model's, so `#[query(snapshot = true)]` turns it back
+  on. Without it the statements still share one connection, but each sees
+  what was committed before it ran. `snapshot` on a `#[query]` whose result
+  loads nothing (raw `sql`, a CRUD verb, tuple joins) doesn't compile.
+- **The erased `Database` and `BoxExecutor`** run the statements one at a
+  time without a snapshot, each on a connection of its own (#242).
+
+```rust
+let rows = select::<Author>().all().snapshot(false).execute(&pool)?;
+```
+
+**Not yet:**
+
+- **Streaming.** A model with `#[loaded]` fields can't be streamed yet:
+  `.streamed()`, `.batches(n)` and streaming `#[query]` or repository
+  methods build, but running them fails before anything is sent, with
+  `ResultError::Load(LoadError::Streamed)` ("read it with `all`"). Streaming
+  loaded models is in progress (M5 of #214).
+- **Decoding by hand.** `Query::decode` runs no other statement and refuses
+  such a query with `LoadError::Unloaded`. Run it with `execute`.
+- A model with `#[loaded]` fields can't be nested in a `#[inner_join]` or
+  `#[left_join]` field (a compile error).
+- Only the rows that refer to the base load. A row the base refers to is a
+  to-one [join](#models).
+- `limit = n` is applied as rows are read: every child row is still fetched.
 
 ## Filters
 
@@ -704,12 +817,15 @@ How it works, and what to expect:
   from the wire as it arrives. **SQLite** steps the statement one row at a
   time. **MySQL** reads the result row by row.
 - A stream never opens a transaction on its own.
+- A model with [`#[loaded]` fields](#loaded-relations-loaded) can't be
+  streamed yet: it fails with `LoadError::Streamed` before anything is
+  sent. Read it with `.all()` or a page until streaming loaded models
+  lands (M5 of #214).
 
 `#[query]` functions and [repository methods](Repositories#streaming-methods) stream the same way.
 
-## Planned before 0.1
+## Still to come
 
-- **#23** subqueries (`IN`, `EXISTS`, scalar).
-- **#24** one-to-many relation loading.
+- **Streaming models with `#[loaded]` fields** (M5 of #214), in progress.
 
 See [Roadmap and Status](Roadmap-and-Status).

@@ -23,7 +23,7 @@ Facts about other projects come from their documentation and release notes
 | Source of truth | the Rust entity + explicit migrations | the database (`diesel print-schema` → `table!`) | entities (2.0 "entity first") or the database (`sea-orm-cli generate`) | the Rust model | the database |
 | Compile-time checking | typed column handles; capability and key checks; no database needed to build | full query typing against `schema.rs`; no database needed after generation | partial (typed column constants in 2.0); much is checked at run time | typed generated methods | SQL checked against a live database or cached metadata |
 | Data-access layer | `#[repository]` traits: declared methods, dyn-compatible, mockable | hand-written functions | entity methods; hand-written services | generated methods on models | hand-written functions |
-| Relations | declared FKs, typed joins, `#[derive(Model)]` read models with nested to-one joins; one-to-many loading planned (#24) | `belongs_to`, `belonging_to` + `grouped_by` | `HasOne`/`HasMany`/`BelongsTo`, loaders, nested active models | `has_many`/`belongs_to`, `.include()` eager loading | manual |
+| Relations | declared FKs, typed joins, `#[derive(Model)]` read models with nested to-one joins and `#[loaded]` one-to-many and reverse to-one relations (one batched query per level, in one snapshot) | `belongs_to`, `belonging_to` + `grouped_by` | `HasOne`/`HasMany`/`BelongsTo`, loaders, nested active models | `has_many`/`belongs_to`, `.include()` eager loading | manual |
 | Aggregates / subqueries | typed `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, `GROUP BY`, `HAVING`, aggregate fields in a `Model`; typed `IN`, `EXISTS` and scalar subqueries, correlated ones included | yes | yes | — | it's SQL |
 | Dynamic filters / pagination | `#[derive(Filter)]`; offset pages, `Paged<T>` with a window-function total, keyset cursors | `into_boxed()` for dynamic filters; paging by hand | `Condition` with `add_option`; `paginate` with counts, `cursor_by` | — | it's SQL |
 | Upserts | atomic; refuses ambiguous MySQL targets; typed outcome | `on_conflict` | `on_conflict` | not documented | it's SQL |
@@ -223,8 +223,8 @@ Be honest with yourself about these before choosing.
 
 - compile-time checking against the live schema (Diesel, SQLx);
 - SQL Server, Oracle or DynamoDB (SeaORM X, rbatis, Toasty);
-- deep relation graphs and eager loading of nested collections (SeaORM),
-  at least until #24 lands;
+- deep relation graphs: nested active models and saving whole object
+  graphs (SeaORM);
 - a 1.0 API with years of production history (Diesel).
 
 ## Sources

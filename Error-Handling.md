@@ -78,6 +78,10 @@ Errors in a [stream](Queries#streaming) keep the driver's typed error too:
 a division by zero on row three of a PostgreSQL stream is a `PgError::Db`
 with its SQLSTATE, the same error the buffered path returns.
 
+A [`#[loaded]`](Queries#loaded-relations-loaded) `Option<M>` field that
+finds more than one row for its parent fails with
+`ResultError::Load(LoadError::TooManyChildren)`.
+
 ## Refusals before IO
 
 Many mistakes are caught before anything is sent. They show up as typed
@@ -94,6 +98,8 @@ errors on the query:
 | `RenderError::UnsupportedTxAccess` | a transaction access mode the dialect can't honor |
 | `RenderError::Subquery { refusal, .. }` | a [subquery](Queries#subqueries) the dialect can't run as written: `SubqueryRefusal::ScalarRows` (SQLite, a scalar subquery that may yield several rows), `CorrelatedWriteTarget` (MySQL, a correlated subquery of an `UPDATE` or `DELETE` that reads its target) |
 | `SourceError::InsertCorrelation` | an upsert assignment correlated with the insert |
+| `ResultError::Load(LoadError::Streamed)` | a model with [`#[loaded]` fields](Queries#loaded-relations-loaded) streamed (not supported yet) |
+| `ResultError::Load(LoadError::Unloaded)` | such a model decoded by hand with `Query::decode`, which runs no other statement |
 | `TxError::Busy` | a statement the driver can't run beside a stream open on its connection |
 | `TxError::CannotStream` | an async repository streaming through `dyn` over a sync connection |
 | `TxError::AlreadyOpen` | a second top-level transaction on one connection |

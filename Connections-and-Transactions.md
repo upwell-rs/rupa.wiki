@@ -93,6 +93,14 @@ let tx = pool.begin_with(TxOptions::default().isolation(IsolationLevel::Serializ
   instead of failing with `SQLITE_BUSY` halfway through. A dialect that can't
   honor an access mode refuses it (`RenderError::UnsupportedTxAccess`)
   instead of starting an ordinary transaction.
+- **Snapshot reads.** `TxOptions::default().snapshot()` (`TxAccess::Snapshot`)
+  reads every statement from one snapshot, read-only: PostgreSQL begins it
+  `ISOLATION LEVEL REPEATABLE READ READ ONLY`, MySQL sets `REPEATABLE READ`
+  for that transaction and starts it `WITH CONSISTENT SNAPSHOT, READ ONLY`,
+  SQLite uses a deferred `BEGIN`. A model with
+  [`#[loaded]` fields](Queries#loaded-relations-loaded) opens one by itself
+  when it runs outside a transaction, and runs in yours, unnested, when it
+  runs inside one.
 
 ### Cancellation safety (async)
 
