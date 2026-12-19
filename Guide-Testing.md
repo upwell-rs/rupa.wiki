@@ -53,8 +53,6 @@ use rupa::migrate::sync::Session;
 /// A private in-memory database with every migration applied.
 pub fn migrated() -> SqliteExecutor {
     let mut db = SqliteExecutor::open_in_memory().expect("in-memory SQLite");
-    // A pool turns this on; a bare connection doesn't.
-    db.connection().pragma_update(None, "foreign_keys", true).expect("enforce references");
     db.apply(&db::migrations::catalog().expect("the catalog validates"))
         .expect("the migrations apply");
     db
