@@ -38,6 +38,7 @@
 
 **Operations and migrations**
 - [Migrations](Migrations)
+- [Schema Generation](Schema-Generation)
 - [Connections and Transactions](Connections-and-Transactions)
 - [Error Handling](Error-Handling)
 

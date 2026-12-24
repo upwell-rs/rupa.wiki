@@ -62,8 +62,13 @@ native-tls isn't offered, because it pulls in OpenSSL on Linux.
 | parameters per statement | 65 535 | 65 535 | 32 766 | 65 535 |
 | batches in a transaction | server-side cursor | read from the wire | stepped in process | evaluated snapshot |
 | a stream dropped early | rest discarded by the client | rest drained before release | statement reset | nothing to drain |
+| enum columns | enum type | `ENUM` | text | yes |
+| sets (`enumset`) | `BIT(64)` | `SET` | `INTEGER` | yes |
+| composites, arrays | yes | refused | refused | yes |
 | decimals | `NUMERIC(P, S)` | `DECIMAL(P, S)` | scaled `INTEGER`, `P ≤ 18` | exact |
 | `PgPlanExt` (extensions, operator classes) | yes | refused | refused | n/a |
+
+Enum, set, composite and array columns are new after `0.1.0-pre.4`.
 
 Upserts, subqueries and schema changes have more per-database rules; each
 driver page lists its refusals.
@@ -82,6 +87,7 @@ Capabilities are compile-time markers on the dialect
 | `async` | the async equivalents. No runtime by itself. |
 | `dynamic` | `rupa::connect`, `rupa::registry()`, the type-erased `Database` |
 | `decimal` | `Decimal<P, S>` on `rust_decimal` |
+| `enumset` | set columns, `EnumSet<E>` |
 | `tls-rustls` | TLS for networked drivers |
 | `migrations` | the migration engine |
 | `migration-commands` | operator commands with human/JSON reports and exit statuses |

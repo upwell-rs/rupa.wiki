@@ -81,7 +81,7 @@ reads. `User::ID.eq(5)` is an `Expr<bool, User>`.
 
 ## JSON paths
 
-A JSON column (`Json<T>`, or any `Serialize` field) has paths into it.
+A JSON column (`Json<T>`, or a field marked `#[column(json)]`) has paths into it.
 Every key is a `&'static str`, and a missing key yields SQL `NULL`, so a
 path's value is always nullable:
 

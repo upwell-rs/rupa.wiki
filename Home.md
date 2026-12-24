@@ -72,6 +72,7 @@ Requires Rust 1.100 or newer. Licensed MIT or Apache-2.0.
 | use transactions, pools, locks and RLS | [Connections and Transactions](Connections-and-Transactions) |
 | handle database errors without matching SQLSTATEs | [Error Handling](Error-Handling) |
 | evolve a schema safely in production | [Migrations](Migrations) |
+| generate entities from your migrations | [Schema Generation](Schema-Generation) |
 | understand why RUPA is built this way | [Design Decisions](Design-Decisions) |
 | see how a query flows through the crates | [Architecture](Architecture) |
 | know what it costs at runtime | [Performance](Performance) |

@@ -102,13 +102,17 @@ formats, chosen so that text order is value order:
 | `i16`, `i32`, `i64` | `INTEGER` | integer |
 | `f32`, `f64` | `REAL` | float |
 | `String`, `VarChar<N>` | `TEXT` (`VarChar` adds a length `CHECK`) | text |
-| `Vec<u8>`, `VarBinary<N>`, `[u8; N]` | `BLOB` (bounded and fixed ones add a length `CHECK`) | blob |
+| `Vec<u8>`, `Bytes`, `VarBinary<N>`, `[u8; N]` | `BLOB` (bounded and fixed ones add a length `CHECK`) | blob |
 | `DateTime<Utc>` | `TEXT` | `YYYY-MM-DDTHH:MM:SS.ffffffZ` (UTC, always 6 digits) |
 | `NaiveDateTime` | `TEXT` | `YYYY-MM-DDTHH:MM:SS.ffffff` |
 | `NaiveDate` / `NaiveTime` | `TEXT` | `YYYY-MM-DD` / `HH:MM:SS.ffffff` |
 | `Uuid` | `TEXT` | hyphenated |
-| JSON (`Json<T>`, or any other `Serialize` type) | `TEXT` | JSON text |
+| JSON (`Json<T>`, or `#[column(json)]`) | `TEXT` | JSON text |
 | `Decimal<P, S>` (`decimal`) | `INTEGER` | the value times `10^S`; `P` at most 18 |
+| an `EnumValue` enum | `VARCHAR(256)`, a length SQLite doesn't check | the label |
+| `EnumSet<E>` (`enumset`) | `INTEGER` | one bit per variant |
+
+Composites and arrays are refused in a migration; use `#[column(json)]`.
 
 A scaled integer keeps decimals exact and makes comparison, ordering,
 `UNIQUE` and `SUM` numeric. A `Decimal` with `P` over 18 is refused when the

@@ -4,6 +4,9 @@ An **entity** is a Rust struct mapped to one table. Its attributes and field
 types are the whole mapping. Nothing is read from naming conventions, and
 nothing is generated that you didn't ask for.
 
+You write entities by hand, as on this page, or have them
+[generated from your migrations](Schema-Generation).
+
 ## The `Entity` derive
 
 ```rust
@@ -16,7 +19,7 @@ struct User {
     email: VarChar<320>,
     nickname: Option<String>,
     #[column(name = "created", generated)] created_at: DateTime<Utc>,
-    prefs: Prefs,                 // Serialize + Deserialize: a JSON column
+    prefs: Json<Prefs>,           // a JSON column
 }
 ```
 
@@ -52,7 +55,7 @@ An entity with only `#[derive(Entity)]` can be read and nothing else.
 | `#[column(name = "..")]` | the column name. Defaults to the field name. |
 | `#[column(generated)]` | the database supplies the value (defaults, generated columns). Entity-level inserts and updates skip it. |
 | `#[column(references = E)]` | a single-column foreign key onto `E`. The field's type must match `E`'s id type; this is checked at compile time. It also declares a relation for joins. |
-| `#[column(scalar)]` / `#[column(json)]` | overrides the inferred column kind. |
+| `#[column(json)]` | stores the field as a JSON document, without `Json<T>` around its type. |
 
 ## Column types
 
@@ -63,13 +66,24 @@ The column kind is chosen at compile time from the field type:
 | `bool`, `i16`, `i32`, `i64`, `f32`, `f64` | the matching SQL type |
 | `String` | unbounded text |
 | `VarChar<N>` | bounded text, `VARCHAR(N)`. Values longer than `N` are rejected, never truncated. |
-| `Vec<u8>`, `VarBinary<N>`, `[u8; N]` | bytes, bounded bytes, fixed-length bytes (enforced with a length `CHECK`, not padding) |
+| `Vec<u8>` or `bytes::Bytes`, `VarBinary<N>`, `[u8; N]` | bytes, bounded bytes, fixed-length bytes (enforced with a length `CHECK`, not padding) |
 | `Decimal<P, S>` (feature `decimal`) | exact decimal on `rust_decimal`, precision up to 28. SQLite stores it as a scaled integer and allows `P <= 18`. |
 | `chrono::NaiveDate`, `NaiveTime`, `NaiveDateTime`, `DateTime<Utc>` (feature `chrono`, default) | date, time, timestamp, timestamptz |
 | `uuid::Uuid` (feature `uuid`, default) | UUID: `uuid` on PostgreSQL, `CHAR(36)` on MySQL |
 | `Option<T>` | the nullable column of `T` |
-| any other `Serialize + DeserializeOwned` type | a JSON document column (`jsonb` on PostgreSQL) |
-| `Json<T>` | an explicit JSON document. It tells SQL `NULL` (`None`) apart from JSON `null`. |
+| `Json<T>`, or any serde type marked `#[column(json)]` | a JSON document (`jsonb` on PostgreSQL). `Option<Json<T>>` stores `None` as SQL `NULL`, `Json<Option<T>>` as JSON `null`. |
+| an enum deriving `EnumValue` | a column of labels, see [Enums](#enums) |
+| a struct deriving `Composite` | a composite type, PostgreSQL only, see [Composites](#composites) |
+| `Vec<T>` | an array, PostgreSQL only, see [Arrays](#arrays) |
+| `EnumSet<E>` (feature `enumset`) | a set of labels, see [Sets](#sets) |
+
+**JSON is always written out.** A field of a type that is no column doesn't
+compile until it is `Json<T>` or marked `#[column(json)]`. Up to
+`0.1.0-pre.4` any serde type became JSON by itself. Mark those fields when you
+upgrade; the column and its migration checksum stay the same. **Two types change
+without a compile error:** an unmarked `Vec<T>`, such as `Vec<String>`, is now an
+array, and an unmarked `bytes::Bytes` is now a binary column. Mark them
+`#[column(json)]` to keep the stored JSON.
 
 Your own types can be columns by implementing `ColumnKind` and
 `ScalarColumn`. The
@@ -82,6 +96,89 @@ read and write their values with raw SQL until #91 lands.
 migration DDL, the Rust-side check and the database's check all agree. An
 oversized key passed to `get` is refused before anything is sent, instead of
 being truncated into a different key.
+
+## Enums, composites, arrays and sets
+
+> New after `0.1.0-pre.4`, and still in
+> [pull requests under review](https://github.com/upwell-rs/rupa/pull/293). Every rule and refusal is in
+> [`docs/migrations.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/migrations.md#enums).
+
+### Enums
+
+```rust
+#[derive(EnumValue, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[enum_value(name = "order_status", rename_all = "kebab-case")]
+enum OrderStatus {
+    New,
+    InProgress,                     // `in-progress`
+    #[enum_value(rename = "on hold")]
+    Paused,
+}
+
+select::<Order>().filter(Order::STATUS.in_([OrderStatus::New, OrderStatus::Paused])).all()
+```
+
+| database | column |
+|---|---|
+| PostgreSQL | the type `name` gives, or `TEXT` without one |
+| MySQL | `ENUM(..)` with the labels |
+| SQLite | text |
+
+- A [migration](Migrations#types) creates and changes the type.
+- A label the Rust enum lacks fails to decode with
+  `DecodeReason::UnknownLabel`. Give the application the variant before
+  anything writes its label.
+- Enums have no `<` or `>` and can't be a cursor's sort key, because each
+  engine orders them differently. `eq`, `ne`, `in_` and `not_in` work.
+
+### Composites
+
+```rust
+#[derive(Composite, Debug, Clone, PartialEq)]
+#[composite(name = "address")]
+struct Address {
+    street: Option<String>,
+    #[composite(rename = "zip code")]
+    zip: Option<String>,
+}
+```
+
+Every field is an `Option`, since PostgreSQL can't make a field of a composite
+`NOT NULL`. The fields must be the database's, in its order: anything else is
+a typed error, so a value never lands in the wrong field.
+
+### Arrays
+
+`Vec<T>` is a PostgreSQL array when `T` is a scalar, an enum, a composite,
+bytes or `Json<_>`. `Vec<Option<T>>` holds `NULL`s. `Vec<u8>` stays bytes. On
+MySQL and SQLite a migration refuses the column; mark the field
+`#[column(json)]` to store the list there.
+
+```rust
+select::<Post>().filter(Post::TAGS.contains("rust")).all()
+```
+
+The filters are `eq`, `ne`, `contains`, `contains_all`, `overlaps` and
+`is_empty`.
+
+### Sets
+
+With the feature `enumset`, an `EnumSet<E>` field works on every engine, for
+an enum that derives both `EnumValue` and `EnumSetType`:
+
+```rust
+#[derive(EnumValue, EnumSetType, Debug)]
+#[enum_value(rename_all = "lowercase")]
+enum Permission { Read, Write, Share }
+
+select::<Grant>()
+    .filter(Grant::PERMISSIONS.contains_all(Permission::Read | Permission::Write))
+    .all()
+```
+
+MySQL stores the labels in a `SET` column. PostgreSQL and SQLite store one bit
+per variant, its discriminant: **add new variants last, or give the variants
+discriminants**, or stored rows change their meaning.
 
 ## Entity capabilities
 
@@ -123,7 +220,7 @@ them at the entity:
 ```rust
 #[derive(Insertable)]
 #[insertable(entity = User)]
-struct NewUser { email: VarChar<320>, prefs: Prefs }
+struct NewUser { email: VarChar<320>, prefs: Json<Prefs> }
 
 #[derive(Updatable)]
 #[updatable(entity = User)]
@@ -207,7 +304,7 @@ rupa::table!(Accounts = "main"."accounts" {
     #[id(generated)] id: i64,
     #[column(references = Owners)] owner_id: i64,
     nick: Option<VarChar<64>>,
-    prefs: Prefs,
+    prefs: Json<Prefs>,
 });
 
 update::<Accounts>()

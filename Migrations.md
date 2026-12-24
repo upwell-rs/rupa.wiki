@@ -46,7 +46,7 @@ independent streams, each with its own database.
 | kind | file | what it is | checksummed |
 |---|---|---|---|
 | **SQL** | `NNNN_name.sql` | a script, split statement by statement with a dialect-aware lexer | the script |
-| **Planned Rust** | `NNNN_name.rs` implementing `PlannedMigration` | a pure `plan()` of typed schema operations, rendered per dialect | the plan |
+| **Planned Rust** | `NNNN_name.rs` with `schema_change!`, or implementing `PlannedMigration` | a pure `plan()` of typed schema operations, rendered per dialect | the plan |
 | **Scripted Rust** | `NNNN_name.rs` or a directory implementing `Migration<S>` | imperative code that can query, transform data and run steps in between | metadata only |
 | **Snapshot** | in `snapshots/` | the full schema at a version, so new databases skip replaying history | the script or plan |
 
@@ -57,7 +57,7 @@ every engine:
 rupa::table!(Accounts = "accounts" {
     #[id(generated)] id: i64,
     nick: Option<VarChar<64>>,
-    prefs: Prefs,
+    prefs: Json<Prefs>,
 });
 
 impl PlannedMigration for CreateAccounts {
@@ -76,6 +76,86 @@ including composite ones. PostgreSQL-only features (extensions, operator
 classes such as `TrgmOps`, native SQL steps) come from a `PgPlanExt` trait
 that the PostgreSQL drivers export. The portable `Plan` never grows a variant
 only one engine understands.
+
+### `schema_change!`
+
+> `schema_change!`, type steps, transactions inside a migration and name
+> checks are new after `0.1.0-pre.4`, and still in
+> [pull requests under review](https://github.com/upwell-rs/rupa/pull/293).
+
+`schema_change!` writes a planned migration as steps. RUPA can read it without
+running it, so it also works for [Schema Generation](Schema-Generation) in the
+same crate:
+
+```rust
+//! Create the tags table.
+
+use rupa::VarChar;
+
+rupa::schema_change! {
+    /// Creates `tags`.
+    pub CreateTags;
+
+    up {
+        /// Labels attached to notes.
+        create_table "tags" {
+            #[id(generated)] id: i64,
+            #[column(references = "notes"."id", on_delete = cascade)] note_id: i64,
+            label: VarChar<64>,
+        }
+        create_unique_index "tags_note_label" on "tags" (note_id, label);
+    }
+
+    down { drop_table "tags"; }
+}
+```
+
+The type has the file's name in PascalCase: `0002_create_tags.rs` declares
+`CreateTags`. Other steps are `alter_table`, `rename_table`, `add_unique`,
+`drop_index`, the type steps below and `sql ".."` for anything else. Without a
+`down` block the migration can't be reverted. The `///` comments and extra
+attributes go to the generated entity; they aren't in the checksum.
+
+### Types
+
+`create_type`, `alter_type`, `rename_type` and `drop_type` manage
+[enums and composites](Entities-and-Tables#enums-composites-arrays-and-sets),
+as methods of `Plan` and as steps of `schema_change!`:
+
+```rust
+alter_type "tier" {
+    add value "Trial" before "Free";
+    rename value "Paid" to "Plus";
+}
+```
+
+- **Enum steps work on every engine.** MySQL and SQLite have no enum types, so
+  RUPA changes the columns of the enum there. On MySQL, give each change of an
+  enum a migration of its own: its DDL commits statement by statement.
+- **Composites are PostgreSQL only.** Elsewhere their steps run nothing and
+  warn, and a column of one is refused.
+- PostgreSQL can't remove a label, so there is no step for it.
+
+### Transactions inside a migration
+
+PostgreSQL can't use a new enum label until the transaction that added it
+commits. `Plan::commit()`, or a `transaction { .. }` block in
+`schema_change!`, commits in the middle of a migration:
+
+```rust
+Plan::new()
+    .alter_type(STATUS, TypeChange::AddValue { value: "paid", position: ValuePosition::Last })
+    .commit()
+    .sql("UPDATE orders SET status = 'paid' WHERE paid_at IS NOT NULL")
+```
+
+Each part is journaled when it commits. If a later part fails, the earlier
+ones stay, and the next `apply` continues with the first part that didn't
+commit. Until it has finished, `revert` is refused. Use it only where a step
+needs an earlier one to be committed; otherwise write two migrations.
+
+**Upgrade every runner of a database first.** An older RUPA can't read the
+history once a migration with a commit has run, also after it has finished.
 
 ## Checksums: what is frozen
 
@@ -141,6 +221,12 @@ Before anything is sent, the engine refuses scripts that could break the
 session or bypass history: transaction control inside a transactional script,
 statements against RUPA's reserved tables, MySQL `sql_mode` or prepared
 statements, PostgreSQL changes to `standard_conforming_strings`, and more.
+The engine also follows what each migration makes, renames and drops, and
+refuses a step on something an earlier one dropped or renamed. With the
+`schema` feature of `rupa-migrate` it reads SQL migrations for this too:
+tables, types, views, functions, triggers, sequences and extensions. A name no
+migration creates is only a warning from `validate`.
+
 Statement and lock-wait timeouts can be set per session
 (`Timeouts::new().with_statement(..)`, PostgreSQL). They are restored when the
 session ends.
@@ -205,5 +291,6 @@ errors that echo the connection string.
 - Migrations through the type-erased `Database` (#135). Use the native
   driver connection for now.
 - Generating migrations by diffing entities against a database. This is a
-  deliberate non-goal for 0.1, see
+  deliberate non-goal for 0.1; the other way, entities from migrations, is
+  [Schema Generation](Schema-Generation). See
   [Design Decisions](Design-Decisions#migrations-are-explicit).

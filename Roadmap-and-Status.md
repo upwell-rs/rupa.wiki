@@ -1,6 +1,6 @@
 # Roadmap and Status
 
-*Last updated 2026-12-05. The source of truth is the roadmap issue,
+*Last updated 2026-12-24. The source of truth is the roadmap issue,
 [#139](https://github.com/upwell-rs/rupa/issues/139).*
 
 ## Where we are
@@ -14,8 +14,8 @@ intend to keep stable.
 - **Current pre-release:** `0.1.0-pre.4` (2026-12-03). It predates most of
   the work below: `#[derive(Model)]` read models, `Paged` totals, cursor
   pages over joins, `Executor::run`, typed error sources, subqueries,
-  `#[loaded]` fields and statements built once ship in the next
-  pre-release.
+  `#[loaded]` fields, statements built once, schema generation and the new
+  column types ship in the next pre-release.
 - 0.1.0 itself is released by squash-merging `release/stable-api` into
   `master` and publishing from there.
 
@@ -47,6 +47,7 @@ then docs. Additive work can follow the release.
 
 | issue | what | notes |
 |---|---|---|
+| [#219](https://github.com/upwell-rs/rupa/issues/219) | [schema generation](Schema-Generation): entities from migration files, a catalog or a migrated database | built, under review (#293 and the pull requests above it). Brings `schema_change!`, enum and composite type steps, commits inside a migration, checks of names across migrations, and the column types: explicit JSON, enums, sets, `Bytes`, PostgreSQL composites and arrays |
 | [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
 | [#25](https://github.com/upwell-rs/rupa/issues/25) | optional filters as statements built once | a bitmask table of statements per filter, instead of building per call |
 | [#258](https://github.com/upwell-rs/rupa/issues/258) | borrowed binding on mysql and sqlx | they copy the statement with the values in place for now |

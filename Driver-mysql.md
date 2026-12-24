@@ -81,12 +81,16 @@ setup in tests.
 | `i16` / `i32` / `i64` | `SMALLINT` / `INT` / `BIGINT` | integer |
 | `f32` / `f64` | `FLOAT` / `DOUBLE` | float |
 | `String` / `VarChar<N>` | `LONGTEXT` / `VARCHAR(N)` | text |
-| `Vec<u8>` / `VarBinary<N>` / `[u8; N]` | `LONGBLOB` / `VARBINARY(N)` (max 65 535) / `VARBINARY(N)` with an `=` length check | bytes |
+| `Vec<u8>`, `Bytes` / `VarBinary<N>` / `[u8; N]` | `LONGBLOB` / `VARBINARY(N)` (max 65 535) / `VARBINARY(N)` with an `=` length check | bytes |
 | `Uuid` | `CHAR(36)` | text |
 | `NaiveDate` / `NaiveTime` | `DATE` / `TIME(6)` | |
 | `NaiveDateTime` / `DateTime<Utc>` | `DATETIME(6)` | `DateTime<Utc>` as UTC |
-| JSON (`Json<T>`, or any other `Serialize` type) | `JSON` | text |
+| JSON (`Json<T>`, or `#[column(json)]`) | `JSON` | text |
 | `Decimal<P, S>` (`decimal`) | `DECIMAL(P, S)` | text |
+| an `EnumValue` enum | `ENUM(..)`, `utf8mb4_bin` | text |
+| `EnumSet<E>` (`enumset`) | `SET(..)` | the labels |
+
+Composites and arrays are refused in a migration; use `#[column(json)]`.
 
 Decimal precision is capped at 65 by MySQL (and at 28 by `rust_decimal`).
 

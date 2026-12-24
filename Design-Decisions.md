@@ -157,16 +157,18 @@ is ambiguous.
 
 ## The Rust entity is the schema source
 
-**Decision.** RUPA doesn't generate Rust from a live database
-(Diesel's `print-schema`) and doesn't check SQL against one at compile time
-(SQLx's `query!`). The entity and the migrations are the source of truth.
+**Decision.** The entity and the migrations are the source of truth. RUPA
+doesn't check SQL against a live database at compile time (SQLx's `query!`).
+Entities can be [generated from the migrations](Schema-Generation), which needs
+no database either; that is optional.
 
 **Why.** Builds don't need a database or cached query metadata. The schema is
 reviewed as Rust code. Migrations are explicit artifacts with checksums.
 
 **Cost.** If the deployed database drifts from the entities, the compiler
-won't notice. Migrations and the test suite catch it instead. Diesel catches
-a renamed column at compile time; RUPA catches it when tests run. See
+won't notice. Migrations and the test suite catch it instead. With entities
+written by hand, a column that a migration renames is caught when tests run;
+with generated ones it is caught at compile time, as in Diesel. See
 [Comparison](Comparison-with-other-ORMs#what-each-does-better).
 
 ---

@@ -20,7 +20,7 @@ Facts about other projects come from their documentation and release notes
 | Style | declared entities + declared repository traits; typed query builder | typed query builder over a generated `schema.rs` | ActiveRecord-style entities and active models over a run-time query builder (SeaQuery) | model-centric ORM with generated per-index access methods | hand-written SQL, checked at compile time |
 | Sync / async | **both, same API**; async repositories also run on sync connections | sync; async via the separate `diesel-async` | async; `sea-orm-sync` (rusqlite only) since 2.0 | async only | async only |
 | Databases | PostgreSQL 15+, MySQL 8.0.19+, SQLite 3.38+, in-memory test backend | PostgreSQL, MySQL, MariaDB, SQLite | PostgreSQL, MySQL, SQLite; SQL Server through the commercial SeaORM X | SQLite/Turso, PostgreSQL, MySQL/MariaDB, DynamoDB | PostgreSQL, MySQL/MariaDB, SQLite |
-| Source of truth | the Rust entity + explicit migrations | the database (`diesel print-schema` → `table!`) | entities (2.0 "entity first") or the database (`sea-orm-cli generate`) | the Rust model | the database |
+| Source of truth | explicit migrations + the Rust entity, written by hand or [generated from the migrations](Schema-Generation) | the database (`diesel print-schema` → `table!`) | entities (2.0 "entity first") or the database (`sea-orm-cli generate`) | the Rust model | the database |
 | Compile-time checking | typed column handles; capability and key checks; no database needed to build | full query typing against `schema.rs`; no database needed after generation | partial (typed column constants in 2.0); much is checked at run time | typed generated methods | SQL checked against a live database or cached metadata |
 | Data-access layer | `#[repository]` traits: declared methods, dyn-compatible, mockable | hand-written functions | entity methods; hand-written services | generated methods on models | hand-written functions |
 | Relations | declared FKs, typed joins, `#[derive(Model)]` read models with nested to-one joins and `#[loaded]` one-to-many and reverse to-one relations (one batched query per level, in one snapshot) | `belongs_to`, `belonging_to` + `grouped_by` | `HasOne`/`HasMany`/`BelongsTo`, loaders, nested active models | `has_many`/`belongs_to`, `.include()` eager loading | manual |
@@ -179,7 +179,9 @@ conn.transaction(|conn| {
 Be honest with yourself about these before choosing.
 
 - **Diesel** checks queries against the database schema at compile time. A
-  renamed column breaks the build; in RUPA it fails in tests. It's the most
+  renamed column breaks the build. In RUPA it does too with
+  [generated entities](Schema-Generation); with entities written by hand it
+  fails in tests. Diesel is the most
   mature option, with the largest ecosystem and years of production use. Its
   query DSL covers a wide range of SQL. It now has views, Rust migrations
   and a MariaDB backend (2.4).

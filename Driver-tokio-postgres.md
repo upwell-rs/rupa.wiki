@@ -105,12 +105,16 @@ Integer columns are read at any width.
 | `i16` / `i32` / `i64` | `SMALLINT` / `INTEGER` / `BIGINT` |
 | `f32` / `f64` | `REAL` / `DOUBLE PRECISION` |
 | `String` / `VarChar<N>` | `TEXT` / `VARCHAR(N)` |
-| `Vec<u8>` / `VarBinary<N>` / `[u8; N]` | `BYTEA` (bounded and fixed ones with an `octet_length` `CHECK`) |
+| `Vec<u8>`, `Bytes` / `VarBinary<N>` / `[u8; N]` | `BYTEA` (bounded and fixed ones with an `octet_length` `CHECK`) |
 | `Uuid` | `UUID` |
 | `NaiveDate` / `NaiveTime` | `DATE` / `TIME` |
 | `NaiveDateTime` / `DateTime<Utc>` | `TIMESTAMP` / `TIMESTAMPTZ` |
-| JSON (`Json<T>`, or any other `Serialize` type) | `JSONB` |
+| JSON (`Json<T>`, or `#[column(json)]`) | `JSONB` |
 | `Decimal<P, S>` (`decimal`) | `NUMERIC(P, S)` |
+| an `EnumValue` enum | its enum type, or `TEXT` without a `name` |
+| a `Composite` struct | its composite type |
+| `Vec<T>` | an array of `T`'s type |
+| `EnumSet<E>` (`enumset`) | `BIT(64)` |
 
 ## Semantics and capabilities
 
