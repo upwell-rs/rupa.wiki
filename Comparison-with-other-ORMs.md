@@ -33,7 +33,7 @@ Facts about other projects come from their documentation and release notes
 | Row-level security | native PostgreSQL RLS transactions | manual | role-based access control (2.0), application-level | — | manual |
 | Advisory locks | typed, PostgreSQL + MySQL | manual | manual | — | manual |
 | Run-time backend choice | opt-in (`dynamic`) | `#[derive(MultiConnection)]` | built in (`DatabaseConnection`) | by connection URL | `Any` driver |
-| Maturity | pre-1.0 (`0.1.0-pre.3`) | 1.0 since 2018; most mature | 2.0 stable since July 2026 | 0.x preview; frequent breaking changes | widely used; 0.x |
+| Maturity | pre-1.0 (`0.1.0-pre.4`) | 1.0 since 2018; most mature | 2.0 stable since July 2026 | 0.x preview; frequent breaking changes | widely used; 0.x |
 
 "—" means we couldn't find it documented.
 

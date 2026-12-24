@@ -90,6 +90,9 @@ column held (the database's type name, where the driver knows it).
 | `BytesTooLong(_)` | bytes longer than their `VarBinary<N>` | `BytesTooLong` |
 | `BytesLength { expected, len }` | another length than an `[u8; N]` field | |
 | `Decimal(_)` | too many digits for a `Decimal<P, S>` | `DecimalError` |
+| `UnknownLabel` | an enum or set label the Rust enum doesn't have | |
+| `UnknownBit` | a stored set bit the Rust enum doesn't have | |
+| `NullElement` | a `NULL` in an array read into a `Vec` of a type without `NULL` | |
 | `Json(_)` | a JSON document that doesn't deserialize into the field | `serde_json::Error` |
 | `Other(_)` | your `ScalarColumn` refused it with its own error | that error |
 | `Message(_)` | your `ScalarColumn` refused it with a message | |

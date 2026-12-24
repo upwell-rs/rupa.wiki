@@ -105,7 +105,7 @@ are `NOT NULL`, so no two rows share a position.
 - A builder's query (and a `#[query]` over a model, or one whose join
   compile time can't see) is refused when it is built, before it runs, with
   `CursorError::NotUnique` (in `ResultError::Cursor`).
-- JSON columns can't be sort keys of a cursor.
+- JSON, enum, composite, array and set columns can't be sort keys of a cursor.
 
 The condition after a cursor is a row-value comparison (`(a, b) > ($1,
 $2)`) when every key sorts in the same direction and none is nullable.
