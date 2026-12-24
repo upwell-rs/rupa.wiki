@@ -80,8 +80,7 @@ only one engine understands.
 ### `schema_change!`
 
 > `schema_change!`, type steps, transactions inside a migration and name
-> checks are new after `0.1.0-pre.4`, and still in
-> [pull requests under review](https://github.com/upwell-rs/rupa/pull/293).
+> checks are new after `0.1.0-pre.4`.
 
 `schema_change!` writes a planned migration as steps. RUPA can read it without
 running it, so it also works for [Schema Generation](Schema-Generation) in the

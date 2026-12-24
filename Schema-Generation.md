@@ -9,8 +9,7 @@ It is optional: entities written by hand work as before. The direction is
 always from migrations to Rust. RUPA never turns entities into DDL, see
 [Design Decisions](Design-Decisions#migrations-are-explicit).
 
-> New after `0.1.0-pre.4`, and still in [pull requests under review](https://github.com/upwell-rs/rupa/pull/293):
-> the links to the guide and the example open once those are merged.
+> New after `0.1.0-pre.4`: it ships in the next pre-release.
 >
 > This page is the overview. The complete reference is
 > [`docs/schema-generation.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/schema-generation.md),

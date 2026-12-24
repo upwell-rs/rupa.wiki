@@ -99,8 +99,7 @@ being truncated into a different key.
 
 ## Enums, composites, arrays and sets
 
-> New after `0.1.0-pre.4`, and still in
-> [pull requests under review](https://github.com/upwell-rs/rupa/pull/293). Every rule and refusal is in
+> New after `0.1.0-pre.4`. Every rule and refusal is in
 > [`docs/migrations.md`](https://github.com/upwell-rs/rupa/blob/release/stable-api/docs/migrations.md#enums).
 
 ### Enums

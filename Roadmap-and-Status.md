@@ -40,14 +40,15 @@ then docs. Additive work can follow the release.
 | Errors | `rupa::DatabaseError` with a portable `ErrorKind` tree; typed row, decode, stream and connection errors, with library errors kept as typed sources (#204) |
 | Drivers | tokio-postgres, postgres, rusqlite, mysql, sqlx (PostgreSQL, MySQL, SQLite), memory; pools; TLS; configuration-driven selection |
 | Performance | statements built once per repository method, borrowed binding on rusqlite and the PostgreSQL drivers, render cache by shape, prepared-statement caches, allocation counts pinned in CI |
-| Migrations | SQL / planned / scripted Rust migrations, checksums, per-engine session protocols, revert, adopt, recover, snapshots, timeouts, operator CLI |
+| Column types | JSON always explicit (`Json<T>` or `#[column(json)]`), `EnumValue` enums, sets, `Bytes`, PostgreSQL composites and arrays (#219) |
+| [Schema generation](Schema-Generation) | entities from migration files, a catalog or a migrated database (#219) |
+| Migrations | `schema_change!`, enum and composite type steps, commits inside a migration, checks of names across migrations (#219); SQL / planned / scripted Rust migrations, checksums, per-engine session protocols, revert, adopt, recover, snapshots, timeouts, operator CLI |
 | Release | release-plz pipeline, pre-releases on crates.io |
 
 ## In progress for 0.1
 
 | issue | what | notes |
 |---|---|---|
-| [#219](https://github.com/upwell-rs/rupa/issues/219) | [schema generation](Schema-Generation): entities from migration files, a catalog or a migrated database | built, under review (#293 and the pull requests above it). Brings `schema_change!`, enum and composite type steps, commits inside a migration, checks of names across migrations, and the column types: explicit JSON, enums, sets, `Bytes`, PostgreSQL composites and arrays |
 | [#201](https://github.com/upwell-rs/rupa/issues/201) | analysis: the distance to hand-written driver code | which gaps need breaking changes; those land before 0.1, the rest after |
 | [#25](https://github.com/upwell-rs/rupa/issues/25) | optional filters as statements built once | a bitmask table of statements per filter, instead of building per call |
 | [#258](https://github.com/upwell-rs/rupa/issues/258) | borrowed binding on mysql and sqlx | they copy the statement with the values in place for now |
